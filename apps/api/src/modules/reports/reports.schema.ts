@@ -70,9 +70,33 @@ export const createReportSchema = z.object({
   confidentialityMode: confidentialityModeSchema.default('NORMAL'),
 });
 
+export const reportStatusFilterSchema = z.enum([
+  'ALL',
+  'SUBMITTED',
+  'UNDER_REVIEW',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'RESOLVED',
+  'REJECTED',
+  'NEEDS_INFORMATION',
+]);
+
+export const listMyReportsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+  status: reportStatusFilterSchema.optional().default('ALL'),
+  search: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+});
+
 export const updateConfidentialitySchema = z.object({
   confidentialityMode: confidentialityModeSchema,
 });
 
 export type CreateReportInput = z.infer<typeof createReportSchema>;
 export type UpdateConfidentialityInput = z.infer<typeof updateConfidentialitySchema>;
+export type ListMyReportsQuery = z.infer<typeof listMyReportsQuerySchema>;

@@ -12,6 +12,7 @@ import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
 import { MyComplaintsPage } from '@/pages/complaints/MyComplaintsPage';
+import { ComplaintDetailsPage } from '@/pages/complaints/ComplaintDetailsPage';
 import { ReportIssuePage } from '@/pages/complaints/ReportIssuePage';
 import { TrackComplaintPage } from '@/pages/complaints/TrackComplaintPage';
 import { ROUTES } from '@/utils';
@@ -44,6 +45,10 @@ export function App() {
               <Route path={ROUTES.complaints} element={<MyComplaintsPage />} />
               <Route path={ROUTES.reportIssue} element={<ReportIssuePage />} />
               <Route path={ROUTES.trackComplaint} element={<TrackComplaintPage />} />
+              <Route
+                path={`${ROUTES.complaints}/:publicReference`}
+                element={<ComplaintDetailsPage />}
+              />
               <Route path={ROUTES.notifications} element={<NotificationsPage />} />
             </Route>
           </Route>

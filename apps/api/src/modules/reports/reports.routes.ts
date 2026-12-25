@@ -19,6 +19,7 @@ import {
 import type { AuthService } from '../auth/auth.service.js';
 import {
   createReportSchema,
+  listMyReportsQuerySchema,
   updateConfidentialitySchema,
   type CreateReportInput,
   type UpdateConfidentialityInput,
@@ -114,15 +115,29 @@ export function createReportsRouter(
     },
   );
 
-  // List reports belonging strictly to the authenticated citizen
+  // List reports belonging strictly to the authenticated citizen (filter, search, pagination)
   router.get(
     '/mine',
     authenticate,
     citizenReadLimiter,
     async (req: AuthenticatedRequest, res, next) => {
       try {
-        const reports = await reportsService.listReportsForCitizen(req.user!.id);
-        res.status(200).json({ data: { reports } });
+        const parsedQuery = listMyReportsQuerySchema.safeParse(req.query);
+        if (!parsedQuery.success) {
+          next(
+            new AppError(
+              400,
+              'VALIDATION_ERROR',
+              'Invalid filter or pagination parameters.',
+            ),
+          );
+          return;
+        }
+        const result = await reportsService.listReportsForCitizen({
+          reporterUserId: req.user!.id,
+          ...parsedQuery.data,
+        });
+        res.status(200).json({ data: result });
       } catch (error) {
         next(error);
       }

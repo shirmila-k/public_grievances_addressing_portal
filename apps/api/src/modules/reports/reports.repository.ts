@@ -1,5 +1,9 @@
-import type { PrismaClient } from '@prisma/client';
-import type { EvidenceRecord, ReportRecord } from './reports.types.js';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type {
+  EvidenceRecord,
+  PaginatedReportsResult,
+  ReportRecord,
+} from './reports.types.js';
 
 export interface CreateReportEvidenceInput {
   storageKey: string;
@@ -24,6 +28,14 @@ export interface CreateReportRecordInput {
   evidence: CreateReportEvidenceInput[];
 }
 
+export interface ListReportsFilterParams {
+  reporterUserId: string;
+  page: number;
+  pageSize: number;
+  status: string;
+  search?: string;
+}
+
 export interface EvidenceWithOwner {
   evidence: EvidenceRecord;
   reporterUserId: string;
@@ -31,7 +43,7 @@ export interface EvidenceWithOwner {
 
 export interface ReportsRepository {
   createReport(data: CreateReportRecordInput): Promise<ReportRecord>;
-  findReportsByReporter(reporterUserId: string): Promise<ReportRecord[]>;
+  findReportsByReporter(params: ListReportsFilterParams): Promise<PaginatedReportsResult>;
   findReportByReferenceForOwner(
     publicReference: string,
     reporterUserId: string,
@@ -42,6 +54,30 @@ export interface ReportsRepository {
     confidentialityMode: 'NORMAL' | 'CONFIDENTIAL',
   ): Promise<ReportRecord | null>;
   findEvidenceByIdWithOwner(evidenceId: string): Promise<EvidenceWithOwner | null>;
+}
+
+/**
+ * Shared human-readable category labels for search matching.
+ */
+export const CATEGORY_SEARCH_LABELS: Record<string, string> = {
+  ROAD_INFRASTRUCTURE: 'road damage',
+  WASTE_SANITATION: 'garbage accumulation waste',
+  WATER_LEAKAGE: 'water leakage',
+  DRAINAGE_PROBLEM: 'drainage problems',
+  DRAINAGE_WATER: 'drainage water',
+  STREETLIGHT_PUBLIC_FACILITY: 'streetlight problems',
+  PUBLIC_SANITATION: 'public sanitation',
+  ELECTRICITY_INFRASTRUCTURE: 'electricity public infrastructure',
+  PUBLIC_HEALTH_ENVIRONMENT: 'public health environment',
+  PUBLIC_SPACE_SAFETY: 'public space safety',
+  OTHER: 'other',
+};
+
+function matchingCategoryCodes(search: string): string[] {
+  const q = search.toLowerCase();
+  return Object.entries(CATEGORY_SEARCH_LABELS)
+    .filter(([code, label]) => code.toLowerCase().includes(q) || label.includes(q))
+    .map(([code]) => code);
 }
 
 /**
@@ -111,6 +147,7 @@ export class PrismaReportsRepository implements ReportsRepository {
         },
         include: {
           evidence: true,
+          events: { orderBy: { createdAt: 'asc' } },
         },
       });
 
@@ -118,12 +155,49 @@ export class PrismaReportsRepository implements ReportsRepository {
     });
   }
 
-  async findReportsByReporter(reporterUserId: string): Promise<ReportRecord[]> {
-    return this.db.report.findMany({
-      where: { reporterUserId },
-      include: { evidence: true },
-      orderBy: { createdAt: 'desc' },
-    });
+  async findReportsByReporter(
+    params: ListReportsFilterParams,
+  ): Promise<PaginatedReportsResult> {
+    const where: Prisma.ReportWhereInput = {
+      reporterUserId: params.reporterUserId,
+    };
+
+    if (params.status && params.status !== 'ALL') {
+      where.status = params.status;
+    }
+
+    if (params.search) {
+      const categoryHits = matchingCategoryCodes(params.search);
+      where.OR = [
+        { publicReference: { contains: params.search, mode: 'insensitive' } },
+        { title: { contains: params.search, mode: 'insensitive' } },
+        ...(categoryHits.length > 0 ? [{ categoryCode: { in: categoryHits } }] : []),
+      ];
+    }
+
+    const skip = (params.page - 1) * params.pageSize;
+
+    const [total, items] = await this.db.$transaction([
+      this.db.report.count({ where }),
+      this.db.report.findMany({
+        where,
+        include: {
+          evidence: true,
+          events: { orderBy: { createdAt: 'asc' } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: params.pageSize,
+      }),
+    ]);
+
+    return {
+      items,
+      total,
+      page: params.page,
+      pageSize: params.pageSize,
+      totalPages: Math.max(1, Math.ceil(total / params.pageSize)),
+    };
   }
 
   async findReportByReferenceForOwner(
@@ -135,7 +209,10 @@ export class PrismaReportsRepository implements ReportsRepository {
         publicReference,
         reporterUserId,
       },
-      include: { evidence: true },
+      include: {
+        evidence: true,
+        events: { orderBy: { createdAt: 'asc' } },
+      },
     });
   }
 
@@ -163,7 +240,10 @@ export class PrismaReportsRepository implements ReportsRepository {
       return tx.report.update({
         where: { id: existing.id },
         data: { confidentialityMode },
-        include: { evidence: true },
+        include: {
+          evidence: true,
+          events: { orderBy: { createdAt: 'asc' } },
+        },
       });
     });
   }

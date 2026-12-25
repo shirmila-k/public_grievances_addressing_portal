@@ -136,9 +136,31 @@ export class ReportsService {
     }
   }
 
-  async listReportsForCitizen(reporterUserId: string): Promise<OwnerReportDTO[]> {
-    const reports = await this.repo.findReportsByReporter(reporterUserId);
-    return reports.map(toOwnerReportDTO);
+  async listReportsForCitizen(params: {
+    reporterUserId: string;
+    page: number;
+    pageSize: number;
+    status: string;
+    search?: string;
+  }): Promise<{
+    reports: OwnerReportDTO[];
+    pagination: {
+      page: number;
+      pageSize: number;
+      total: number;
+      totalPages: number;
+    };
+  }> {
+    const result = await this.repo.findReportsByReporter(params);
+    return {
+      reports: result.items.map(toOwnerReportDTO),
+      pagination: {
+        page: result.page,
+        pageSize: result.pageSize,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+    };
   }
 
   async getReportForOwner(

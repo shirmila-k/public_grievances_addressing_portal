@@ -10,6 +10,17 @@ export interface EvidenceRecord {
   uploadedAt: Date;
 }
 
+export interface CaseEventRecord {
+  id: string;
+  reportId: string;
+  actorUserId: string | null;
+  eventType: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string | null;
+  createdAt: Date;
+}
+
 export interface ReportRecord {
   id: string;
   publicReference: string;
@@ -26,6 +37,15 @@ export interface ReportRecord {
   createdAt: Date;
   updatedAt: Date;
   evidence?: EvidenceRecord[];
+  events?: CaseEventRecord[];
+}
+
+export interface PaginatedReportsResult {
+  items: ReportRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }
 
 export interface CreatedReportDTO {

@@ -1,6 +1,23 @@
 import type { ReportIssueFormValues } from '@/schemas';
-import type { CreatedReportSummary, CreateReportResponse } from '@/types';
+import type {
+  ConfidentialityMode,
+  CreatedReportSummary,
+  CreateReportResponse,
+  EvidenceAccessLinkResponse,
+  ListMyReportsResponse,
+  OwnerReportItem,
+  OwnerReportResponse,
+  PaginationMeta,
+  ReportStatusFilter,
+} from '@/types';
 import { apiClient } from './api';
+
+export interface ListMyReportsParams {
+  page?: number;
+  pageSize?: number;
+  status?: ReportStatusFilter;
+  search?: string;
+}
 
 export const reportService = {
   async submitReport(
@@ -41,6 +58,49 @@ export const reportService = {
     }
 
     const response = await apiClient.post<CreateReportResponse>('/reports', formData);
+    return response.data.data;
+  },
+
+  async listMyReports(params: ListMyReportsParams = {}): Promise<{
+    reports: OwnerReportItem[];
+    pagination: PaginationMeta;
+  }> {
+    const response = await apiClient.get<ListMyReportsResponse>('/reports/mine', {
+      params: {
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 10,
+        status: params.status ?? 'ALL',
+        search: params.search?.trim() || undefined,
+      },
+    });
+    return response.data.data;
+  },
+
+  async getMyReport(publicReference: string): Promise<OwnerReportItem> {
+    const response = await apiClient.get<OwnerReportResponse>(
+      `/reports/${encodeURIComponent(publicReference)}`,
+    );
+    return response.data.data.report;
+  },
+
+  async updateConfidentiality(
+    publicReference: string,
+    confidentialityMode: ConfidentialityMode,
+  ): Promise<OwnerReportItem> {
+    const response = await apiClient.patch<OwnerReportResponse>(
+      `/reports/${encodeURIComponent(publicReference)}/confidentiality`,
+      { confidentialityMode },
+    );
+    return response.data.data.report;
+  },
+
+  async requestEvidenceAccess(
+    publicReference: string,
+    evidenceId: string,
+  ): Promise<EvidenceAccessLinkResponse['data']> {
+    const response = await apiClient.post<EvidenceAccessLinkResponse>(
+      `/reports/${encodeURIComponent(publicReference)}/evidence/${encodeURIComponent(evidenceId)}/access`,
+    );
     return response.data.data;
   },
 };

@@ -9,10 +9,18 @@ export interface SafeEvidenceDTO {
   uploadedAt: string;
 }
 
+export interface SafeCaseEventDTO {
+  eventType: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
 /**
  * Owner-facing safe complaint DTO.
  * Explicitly omits `id` (internal UUID), `reporterUserId`, reporter email/phone,
- * and private `storageKey`.
+ * staff actor IDs, and private `storageKey`.
  */
 export interface OwnerReportDTO {
   publicReference: string;
@@ -27,6 +35,11 @@ export interface OwnerReportDTO {
   confidentialityMode: string;
   evidenceCount: number;
   evidence: SafeEvidenceDTO[];
+  statusHistory: SafeCaseEventDTO[];
+  departmentResponse: {
+    message: string;
+    respondedAt: string;
+  } | null;
   submittedAt: string;
   updatedAt: string;
 }
@@ -63,6 +76,27 @@ export function toOwnerReportDTO(report: ReportRecord): OwnerReportDTO {
     uploadedAt: item.uploadedAt.toISOString(),
   }));
 
+  const sortedEvents = [...(report.events ?? [])].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+  );
+
+  const statusHistory: SafeCaseEventDTO[] = sortedEvents.map((event) => ({
+    eventType: event.eventType,
+    fromStatus: event.fromStatus,
+    toStatus: event.toStatus,
+    note: event.note,
+    createdAt: event.createdAt.toISOString(),
+  }));
+
+  // Latest citizen-visible department response event (posted by Developer B's workflow)
+  const latestDepartmentEvent = [...sortedEvents]
+    .reverse()
+    .find(
+      (event) =>
+        event.eventType === 'DEPARTMENT_RESPONSE' ||
+        event.eventType === 'RESOLUTION_SUMMARY',
+    );
+
   return {
     publicReference: report.publicReference,
     title: report.title,
@@ -76,6 +110,14 @@ export function toOwnerReportDTO(report: ReportRecord): OwnerReportDTO {
     confidentialityMode: report.confidentialityMode,
     evidenceCount: evidence.length,
     evidence,
+    statusHistory,
+    departmentResponse:
+      latestDepartmentEvent && latestDepartmentEvent.note
+        ? {
+            message: latestDepartmentEvent.note,
+            respondedAt: latestDepartmentEvent.createdAt.toISOString(),
+          }
+        : null,
     submittedAt: report.createdAt.toISOString(),
     updatedAt: report.updatedAt.toISOString(),
   };

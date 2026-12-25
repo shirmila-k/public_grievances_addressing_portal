@@ -1,10 +1,17 @@
 import crypto from 'node:crypto';
-import type {
-  CreateReportRecordInput,
-  EvidenceWithOwner,
-  ReportsRepository,
+import {
+  CATEGORY_SEARCH_LABELS,
+  type CreateReportRecordInput,
+  type EvidenceWithOwner,
+  type ListReportsFilterParams,
+  type ReportsRepository,
 } from './reports.repository.js';
-import type { EvidenceRecord, ReportRecord } from './reports.types.js';
+import type {
+  CaseEventRecord,
+  EvidenceRecord,
+  PaginatedReportsResult,
+  ReportRecord,
+} from './reports.types.js';
 
 /**
  * Test-only in-memory repository for Vitest/Supertest tests.
@@ -40,6 +47,17 @@ export class InMemoryReportsRepository implements ReportsRepository {
       });
     }
 
+    const initialEvent: CaseEventRecord = {
+      id: crypto.randomUUID(),
+      reportId,
+      actorUserId: data.reporterUserId,
+      eventType: 'SUBMITTED',
+      fromStatus: null,
+      toStatus: 'SUBMITTED',
+      note: 'Report received by CivicSignal.',
+      createdAt: now,
+    };
+
     const record: ReportRecord = {
       id: reportId,
       publicReference: data.publicReference,
@@ -56,16 +74,48 @@ export class InMemoryReportsRepository implements ReportsRepository {
       createdAt: now,
       updatedAt: now,
       evidence: evidenceRecords,
+      events: [initialEvent],
     };
 
     this.reports.push(record);
     return record;
   }
 
-  async findReportsByReporter(reporterUserId: string): Promise<ReportRecord[]> {
-    return this.reports
-      .filter((r) => r.reporterUserId === reporterUserId)
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  async findReportsByReporter(
+    params: ListReportsFilterParams,
+  ): Promise<PaginatedReportsResult> {
+    let filtered = this.reports.filter((r) => r.reporterUserId === params.reporterUserId);
+
+    if (params.status && params.status !== 'ALL') {
+      filtered = filtered.filter((r) => r.status === params.status);
+    }
+
+    if (params.search) {
+      const q = params.search.toLowerCase();
+      filtered = filtered.filter((r) => {
+        const label = CATEGORY_SEARCH_LABELS[r.categoryCode] ?? '';
+        return (
+          r.publicReference.toLowerCase().includes(q) ||
+          r.title.toLowerCase().includes(q) ||
+          r.categoryCode.toLowerCase().includes(q) ||
+          label.includes(q)
+        );
+      });
+    }
+
+    filtered.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+    const total = filtered.length;
+    const start = (params.page - 1) * params.pageSize;
+    const items = filtered.slice(start, start + params.pageSize);
+
+    return {
+      items,
+      total,
+      page: params.page,
+      pageSize: params.pageSize,
+      totalPages: Math.max(1, Math.ceil(total / params.pageSize)),
+    };
   }
 
   async findReportByReferenceForOwner(
