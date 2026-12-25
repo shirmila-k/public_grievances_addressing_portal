@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/*
+ * CivicSignal Design System
+ * Primary: Civic Green (#15803d) — WCAG AA+ contrast on white backgrounds.
+ * Surfaces: Pure white (#ffffff) cards on light grey (#f8fafc) canvas.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Civic Green brand palette */
+  --color-civic-50: #f0fdf4;
+  --color-civic-100: #dcfce7;
+  --color-civic-200: #bbf7d0;
+  --color-civic-300: #86efac;
+  --color-civic-400: #4ade80;
+  --color-civic-500: #22c55e;
+  --color-civic-600: #16a34a;
+  --color-civic-700: #15803d;
+  --color-civic-800: #166534;
+  --color-civic-900: #14532d;
+  --color-civic-950: #052e16;
+
+  /* Neutral surface & ink tokens */
+  --color-surface: #ffffff;
+  --color-canvas: #f8fafc;
+  --color-surface-muted: #f1f5f9;
+  --color-border-subtle: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-ink-primary: #0f172a;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748b;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+  --shadow-card-hover: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.04);
+  --shadow-modal: 0 20px 25px -5px rgb(15 23 42 / 0.12), 0 8px 10px -6px rgb(15 23 42 / 0.08);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink-primary);
+    background-color: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink-primary);
+  }
+
+  /* Accessible keyboard focus indicator across interactive elements */
+  :focus-visible {
+    outline: 2px solid var(--color-civic-700);
+    outline-offset: 2px;
+  }
+}
+
+/* Skip link for keyboard accessibility */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 100;
+  border-radius: 0.5rem;
+  background-color: var(--color-civic-700);
+  color: #ffffff;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 0.75rem;
+}
