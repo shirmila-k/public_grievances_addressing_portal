@@ -9,11 +9,13 @@ import {
   createSignedEvidenceToken,
   verifySignedEvidenceToken,
 } from '../../lib/storage.js';
+import type { AuditRepository } from '../privacy/privacy.service.js';
 import type {
   CreateReportEvidenceInput,
   ReportsRepository,
 } from './reports.repository.js';
 import type { CreateReportInput } from './reports.schema.js';
+import { toOwnerReportDTO, type OwnerReportDTO } from './reports.serializers.js';
 import type {
   CreatedReportDTO,
   EvidenceAccessLinkDTO,
@@ -38,13 +40,30 @@ export interface UploadedEvidenceFile {
   size: number;
 }
 
+export interface ReportPrivacySummaryDTO {
+  publicReference: string;
+  confidentialityMode: string;
+  identityRestricted: boolean;
+  identityAccessEvents: Array<{
+    action: string;
+    occurredAt: string;
+  }>;
+  notice: string;
+}
+
 export class ReportsService {
   private readonly repo: ReportsRepository;
   private readonly storage: PrivateStorage;
+  private readonly auditRepo?: AuditRepository;
 
-  constructor(repo: ReportsRepository, storage: PrivateStorage) {
+  constructor(
+    repo: ReportsRepository,
+    storage: PrivateStorage,
+    auditRepo?: AuditRepository,
+  ) {
     this.repo = repo;
     this.storage = storage;
+    this.auditRepo = auditRepo;
   }
 
   async createReport(params: {
@@ -117,8 +136,85 @@ export class ReportsService {
     }
   }
 
-  async listReportsForCitizen(reporterUserId: string): Promise<ReportRecord[]> {
-    return this.repo.findReportsByReporter(reporterUserId);
+  async listReportsForCitizen(reporterUserId: string): Promise<OwnerReportDTO[]> {
+    const reports = await this.repo.findReportsByReporter(reporterUserId);
+    return reports.map(toOwnerReportDTO);
+  }
+
+  async getReportForOwner(
+    publicReference: string,
+    reporterUserId: string,
+  ): Promise<OwnerReportDTO> {
+    const report = await this.repo.findReportByReferenceForOwner(
+      publicReference,
+      reporterUserId,
+    );
+    if (!report) {
+      // Generic 404 prevents disclosing whether another citizen's reference exists
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+    }
+    return toOwnerReportDTO(report);
+  }
+
+  async updateConfidentiality(params: {
+    publicReference: string;
+    reporterUserId: string;
+    confidentialityMode: 'NORMAL' | 'CONFIDENTIAL';
+  }): Promise<OwnerReportDTO> {
+    const updated = await this.repo.updateConfidentialityForOwner(
+      params.publicReference,
+      params.reporterUserId,
+      params.confidentialityMode,
+    );
+    if (!updated) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+    }
+
+    if (this.auditRepo) {
+      await this.auditRepo.record({
+        actorUserId: params.reporterUserId,
+        action: 'CONFIDENTIALITY_UPDATED',
+        resourceType: 'REPORT',
+        resourceId: updated.id,
+        reason: 'Citizen updated confidentiality preference.',
+        metadata: { confidentialityMode: params.confidentialityMode },
+      });
+    }
+
+    return toOwnerReportDTO(updated);
+  }
+
+  async getReportPrivacySummary(
+    publicReference: string,
+    reporterUserId: string,
+  ): Promise<ReportPrivacySummaryDTO> {
+    const report = await this.findOwnedReportOrThrow(publicReference, reporterUserId);
+    const events = this.auditRepo
+      ? await this.auditRepo.findByResource('REPORT', report.id)
+      : [];
+
+    const relevantEvents = events
+      .filter(
+        (event) =>
+          event.action === 'REPORTER_IDENTITY_VIEWED' ||
+          event.action === 'CONFIDENTIALITY_UPDATED' ||
+          event.action === 'EVIDENCE_ACCESS_LINK_ISSUED',
+      )
+      .map((event) => ({
+        action: event.action,
+        occurredAt: event.createdAt.toISOString(),
+      }));
+
+    return {
+      publicReference: report.publicReference,
+      confidentialityMode: report.confidentialityMode,
+      identityRestricted: true,
+      identityAccessEvents: relevantEvents,
+      notice:
+        report.confidentialityMode === 'CONFIDENTIAL'
+          ? 'Confidential handling is requested. Identity access is restricted to specially authorized roles and audited. This does not guarantee complete anonymity.'
+          : 'Normal reporting keeps contact information hidden from public views and ordinary reviewers.',
+    };
   }
 
   async createEvidenceAccessLink(params: {
@@ -126,13 +222,7 @@ export class ReportsService {
     evidenceId: string;
     userId: string;
   }): Promise<EvidenceAccessLinkDTO> {
-    const report = await this.repo.findReportByReferenceForOwner(
-      params.publicReference,
-      params.userId,
-    );
-    if (!report) {
-      throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
-    }
+    const report = await this.findOwnedReportOrThrow(params.publicReference, params.userId);
 
     const evidence = report.evidence?.find((item) => item.id === params.evidenceId);
     if (!evidence) {
@@ -141,6 +231,17 @@ export class ReportsService {
 
     const { expires, signature } = createSignedEvidenceToken(evidence.id, params.userId);
     const accessUrl = `/api/v1/evidence/access/${encodeURIComponent(evidence.id)}?expires=${expires}&sig=${encodeURIComponent(signature)}`;
+
+    if (this.auditRepo) {
+      await this.auditRepo.record({
+        actorUserId: params.userId,
+        action: 'EVIDENCE_ACCESS_LINK_ISSUED',
+        resourceType: 'REPORT',
+        resourceId: report.id,
+        reason: 'Authorized owner generated short-lived evidence access link.',
+        metadata: { ttlSeconds: 300 },
+      });
+    }
 
     return {
       evidenceId: evidence.id,
@@ -185,5 +286,16 @@ export class ReportsService {
       mimeType: found.evidence.mimeType,
       originalFilename: found.evidence.originalFilename,
     };
+  }
+
+  private async findOwnedReportOrThrow(
+    publicReference: string,
+    userId: string,
+  ): Promise<ReportRecord> {
+    const report = await this.repo.findReportByReferenceForOwner(publicReference, userId);
+    if (!report) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+    }
+    return report;
   }
 }

@@ -36,6 +36,11 @@ export interface ReportsRepository {
     publicReference: string,
     reporterUserId: string,
   ): Promise<ReportRecord | null>;
+  updateConfidentialityForOwner(
+    publicReference: string,
+    reporterUserId: string,
+    confidentialityMode: 'NORMAL' | 'CONFIDENTIAL',
+  ): Promise<ReportRecord | null>;
   findEvidenceByIdWithOwner(evidenceId: string): Promise<EvidenceWithOwner | null>;
 }
 
@@ -131,6 +136,35 @@ export class PrismaReportsRepository implements ReportsRepository {
         reporterUserId,
       },
       include: { evidence: true },
+    });
+  }
+
+  async updateConfidentialityForOwner(
+    publicReference: string,
+    reporterUserId: string,
+    confidentialityMode: 'NORMAL' | 'CONFIDENTIAL',
+  ): Promise<ReportRecord | null> {
+    const existing = await this.findReportByReferenceForOwner(
+      publicReference,
+      reporterUserId,
+    );
+    if (!existing) return null;
+
+    return this.db.$transaction(async (tx) => {
+      await tx.reporterPrivate.upsert({
+        where: { reportId: existing.id },
+        update: { confidentialityMode },
+        create: {
+          reportId: existing.id,
+          confidentialityMode,
+          consentToContact: true,
+        },
+      });
+      return tx.report.update({
+        where: { id: existing.id },
+        data: { confidentialityMode },
+        include: { evidence: true },
+      });
     });
   }
 

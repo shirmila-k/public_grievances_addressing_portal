@@ -70,4 +70,9 @@ export const createReportSchema = z.object({
   confidentialityMode: confidentialityModeSchema.default('NORMAL'),
 });
 
+export const updateConfidentialitySchema = z.object({
+  confidentialityMode: confidentialityModeSchema,
+});
+
 export type CreateReportInput = z.infer<typeof createReportSchema>;
+export type UpdateConfidentialityInput = z.infer<typeof updateConfidentialitySchema>;

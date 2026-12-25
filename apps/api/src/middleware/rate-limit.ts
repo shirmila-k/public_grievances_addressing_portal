@@ -42,3 +42,15 @@ export const reportSubmissionLimiter = createLimiter(
   15 * 60 * 1000,
   'Too many report submissions in a short time. Please wait a few minutes and try again.',
 );
+
+export const evidenceAccessLimiter = createLimiter(
+  60,
+  15 * 60 * 1000,
+  'Too many evidence access requests. Please wait a few minutes and try again.',
+);
+
+export const citizenReadLimiter = createLimiter(
+  120,
+  15 * 60 * 1000,
+  'Too many requests. Please slow down and try again shortly.',
+);

@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { logger } from './logger.js';
 
 export interface PasswordResetEmailPayload {
   to: string;
@@ -13,8 +14,8 @@ export interface EmailService {
 /**
  * Default email adapter.
  *
- * In development, logs the reset URL to the server console so the flow can be tested
- * locally without an SMTP provider.
+ * In development, logs the reset URL to the server console (without logging the email address)
+ * so the flow can be tested locally without an SMTP provider.
  * In production, never logs reset tokens — wire up an approved email provider
  * (e.g. Resend/SMTP) before launching.
  */
@@ -28,9 +29,7 @@ export const defaultEmailService: EmailService = {
     }
 
     if (env.NODE_ENV === 'production') {
-      console.warn(
-        '[EMAIL] Password reset email provider is not configured. Message not dispatched.',
-      );
+      logger.warn('Password reset email provider is not configured. Message not dispatched.');
     }
   },
 };

@@ -79,6 +79,21 @@ export class InMemoryReportsRepository implements ReportsRepository {
     );
   }
 
+  async updateConfidentialityForOwner(
+    publicReference: string,
+    reporterUserId: string,
+    confidentialityMode: 'NORMAL' | 'CONFIDENTIAL',
+  ): Promise<ReportRecord | null> {
+    const report = await this.findReportByReferenceForOwner(
+      publicReference,
+      reporterUserId,
+    );
+    if (!report) return null;
+    report.confidentialityMode = confidentialityMode;
+    report.updatedAt = new Date();
+    return report;
+  }
+
   async findEvidenceByIdWithOwner(evidenceId: string): Promise<EvidenceWithOwner | null> {
     const item = this.evidence.find((e) => e.id === evidenceId);
     if (!item) return null;

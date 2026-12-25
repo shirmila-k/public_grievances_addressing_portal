@@ -5,7 +5,11 @@ import {
   createAuthenticateMiddleware,
 } from '../../middleware/authenticate.js';
 import { verifyCsrf } from '../../middleware/csrf.js';
-import { reportSubmissionLimiter } from '../../middleware/rate-limit.js';
+import {
+  citizenReadLimiter,
+  evidenceAccessLimiter,
+  reportSubmissionLimiter,
+} from '../../middleware/rate-limit.js';
 import { validateBody } from '../../middleware/validate.js';
 import { AppError } from '../../lib/errors.js';
 import {
@@ -13,7 +17,12 @@ import {
   MAX_VIDEO_SIZE_BYTES,
 } from '../../lib/file-validation.js';
 import type { AuthService } from '../auth/auth.service.js';
-import { createReportSchema, type CreateReportInput } from './reports.schema.js';
+import {
+  createReportSchema,
+  updateConfidentialitySchema,
+  type CreateReportInput,
+  type UpdateConfidentialityInput,
+} from './reports.schema.js';
 import type { ReportsService } from './reports.service.js';
 
 const upload = multer({
@@ -26,10 +35,6 @@ const upload = multer({
   },
 });
 
-/**
- * Parses `multipart/form-data` only when applicable so JSON requests
- * (reports without files) continue to work seamlessly.
- */
 function parseOptionalMultipart(req: Request, res: Response, next: NextFunction): void {
   const contentType = req.headers['content-type'] ?? '';
   if (!contentType.toLowerCase().includes('multipart/form-data')) {
@@ -110,38 +115,92 @@ export function createReportsRouter(
   );
 
   // List reports belonging strictly to the authenticated citizen
-  router.get('/mine', authenticate, async (req: AuthenticatedRequest, res, next) => {
-    try {
-      const reports = await reportsService.listReportsForCitizen(req.user!.id);
-      const safeReports = reports.map((report) => ({
-        publicReference: report.publicReference,
-        title: report.title,
-        categoryCode: report.categoryCode,
-        status: report.status,
-        locationText: report.locationText,
-        confidentialityMode: report.confidentialityMode,
-        evidenceCount: report.evidence?.length ?? 0,
-        evidence: (report.evidence ?? []).map((item) => ({
-          id: item.id,
-          originalFilename: item.originalFilename,
-          mimeType: item.mimeType,
-          sizeBytes: item.sizeBytes,
-          moderationStatus: item.moderationStatus,
-        })),
-        submittedAt: report.createdAt.toISOString(),
-        updatedAt: report.updatedAt.toISOString(),
-      }));
-      res.status(200).json({ data: { reports: safeReports } });
-    } catch (error) {
-      next(error);
-    }
-  });
+  router.get(
+    '/mine',
+    authenticate,
+    citizenReadLimiter,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const reports = await reportsService.listReportsForCitizen(req.user!.id);
+        res.status(200).json({ data: { reports } });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // View a single report (strictly owner-only, never leaks internal IDs or storage paths)
+  router.get(
+    '/:publicReference',
+    authenticate,
+    citizenReadLimiter,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const publicReference = String(req.params.publicReference ?? '');
+        const report = await reportsService.getReportForOwner(
+          publicReference,
+          req.user!.id,
+        );
+        res.status(200).json({ data: { report } });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Update confidentiality preference (strictly owner-only + CSRF + audit event)
+  router.patch(
+    '/:publicReference/confidentiality',
+    authenticate,
+    verifyCsrf,
+    citizenReadLimiter,
+    validateBody(updateConfidentialitySchema),
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const publicReference = String(req.params.publicReference ?? '');
+        const input = req.body as UpdateConfidentialityInput;
+        const report = await reportsService.updateConfidentiality({
+          publicReference,
+          reporterUserId: req.user!.id,
+          confidentialityMode: input.confidentialityMode,
+        });
+        res.status(200).json({
+          data: {
+            report,
+            message: 'Confidentiality preference updated.',
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // View privacy summary & non-PII identity-access audit events for an owned report
+  router.get(
+    '/:publicReference/privacy',
+    authenticate,
+    citizenReadLimiter,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const publicReference = String(req.params.publicReference ?? '');
+        const summary = await reportsService.getReportPrivacySummary(
+          publicReference,
+          req.user!.id,
+        );
+        res.status(200).json({ data: summary });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   // Issue a short-lived authorized access link for a private evidence file
   router.post(
     '/:publicReference/evidence/:evidenceId/access',
     authenticate,
     verifyCsrf,
+    evidenceAccessLimiter,
     async (req: AuthenticatedRequest, res, next) => {
       try {
         const publicReference = String(req.params.publicReference ?? '');
@@ -168,31 +227,36 @@ export function createEvidenceAccessRouter(
   const router = Router();
   const authenticate = createAuthenticateMiddleware(authService);
 
-  router.get('/access/:evidenceId', authenticate, async (req: AuthenticatedRequest, res, next) => {
-    try {
-      const evidenceId = String(req.params.evidenceId ?? '');
-      const expires = Number(req.query.expires);
-      const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
+  router.get(
+    '/access/:evidenceId',
+    authenticate,
+    evidenceAccessLimiter,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const evidenceId = String(req.params.evidenceId ?? '');
+        const expires = Number(req.query.expires);
+        const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
 
-      const file = await reportsService.readAuthorizedEvidence({
-        evidenceId,
-        userId: req.user!.id,
-        expires,
-        signature,
-      });
+        const file = await reportsService.readAuthorizedEvidence({
+          evidenceId,
+          userId: req.user!.id,
+          expires,
+          signature,
+        });
 
-      res.setHeader('Content-Type', file.mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
-      res.setHeader(
-        'Content-Disposition',
-        `inline; filename="${file.originalFilename.replace(/"/g, '_')}"`,
-      );
-      res.status(200).send(file.buffer);
-    } catch (error) {
-      next(error);
-    }
-  });
+        res.setHeader('Content-Type', file.mimeType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="${file.originalFilename.replace(/"/g, '_')}"`,
+        );
+        res.status(200).send(file.buffer);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   return router;
 }
