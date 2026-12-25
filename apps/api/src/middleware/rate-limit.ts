@@ -36,3 +36,9 @@ export const passwordResetLimiter = createLimiter(
   15 * 60 * 1000,
   'Too many password reset requests. Please try again in 15 minutes.',
 );
+
+export const staffApiLimiter = createLimiter(
+  300,
+  15 * 60 * 1000,
+  'Too many staff API requests. Please wait a few minutes and try again.',
+);

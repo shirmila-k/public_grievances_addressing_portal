@@ -1,11 +1,13 @@
-// CivicSignal Database Schema — Phase 2 (Citizen Authentication)
+// CivicSignal Database Schema — Phase 1 (Staff Authentication, RBAC & Case Operations)
 //
-// Integration note for Developer B:
-// Base `users` table aligns with docs/05_DATABASE_AND_API_DESIGN.md.
-// Added auth columns on `users`: phone, password_hash, privacy_accepted_at, updated_at.
-// Added tables: `auth_sessions` and `password_reset_tokens`.
-// Developer B can add `departments`, `user_department_roles`, `reports`, etc.
-// without breaking citizen authentication.
+// Integration note for Developer A:
+// - Existing `users`, `auth_sessions`, and `password_reset_tokens` models are preserved intact.
+// - Added enums: UserRole, ReportStatus, Priority, PrivacyMode, ModerationStatus, CaseEventType.
+// - Added tables: departments, user_department_roles, categories, routing_rules,
+//   reports, evidence, case_events, audit_logs.
+// - Developer A should attach `reporter_private` and `tracking_credentials` directly to
+//   `reports.id` (without duplicating `reports`, `categories`, or `evidence`).
+// - `reporter_private` MUST remain isolated from ordinary staff queries.
 
 generator client {
   provider = "prisma-client-js"
@@ -15,6 +17,71 @@ datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  REVIEWER
+  MODERATOR
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum ReportStatus {
+  SUBMITTED
+  TRIAGE
+  UNDER_REVIEW
+  ASSIGNED
+  IN_PROGRESS
+  NEEDS_INFORMATION
+  ESCALATED
+  RESOLVED
+  REJECTED
+  REOPENED
+
+  @@map("report_status")
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT_REVIEW
+
+  @@map("priority")
+}
+
+enum PrivacyMode {
+  PRIVATE_CONTACT
+  NO_CONTACT
+
+  @@map("privacy_mode")
+}
+
+enum ModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("moderation_status")
+}
+
+enum CaseEventType {
+  SUBMITTED
+  ASSIGNED
+  REASSIGNED
+  STATUS_CHANGED
+  PRIORITY_CHANGED
+  RECLASSIFIED
+  NOTE_ADDED
+  CLARIFICATION_REQUESTED
+  CLARIFICATION_ADDED
+  MODERATION_FLAGGED
+  MODERATION_APPROVED
+  MODERATION_REJECTED
+  EVIDENCE_MODERATED
+
+  @@map("case_event_type")
 }
 
 model User {
@@ -30,6 +97,12 @@ model User {
 
   sessions            AuthSession[]
   passwordResetTokens PasswordResetToken[]
+  departmentRoles     UserDepartmentRole[]
+  submittedReports    Report[]             @relation("ReporterReports")
+  assignedReports     Report[]             @relation("AssignedReviewerReports")
+  caseEvents          CaseEvent[]
+  auditLogs           AuditLog[]
+  moderatedEvidence   Evidence[]           @relation("EvidenceModerator")
 
   @@map("users")
 }
@@ -64,4 +137,171 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+model Department {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(120)
+  jurisdictionCode String   @map("jurisdiction_code") @db.VarChar(60)
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  userRoles    UserDepartmentRole[]
+  reports      Report[]
+  routingRules RoutingRule[]
+
+  @@unique([name, jurisdictionCode])
+  @@index([jurisdictionCode, isActive])
+  @@map("departments")
+}
+
+model UserDepartmentRole {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  departmentId String?  @map("department_id") @db.Uuid
+  role         UserRole
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, departmentId, role])
+  @@index([userId, departmentId])
+  @@index([role])
+  @@map("user_department_roles")
+}
+
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(60)
+  name        String   @db.VarChar(120)
+  description String   @db.Text
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reports      Report[]
+  routingRules RoutingRule[]
+
+  @@index([isActive])
+  @@map("categories")
+}
+
+model RoutingRule {
+  id               String    @id @default(uuid()) @db.Uuid
+  categoryId       String    @map("category_id") @db.Uuid
+  departmentId     String    @map("department_id") @db.Uuid
+  jurisdictionCode String?   @map("jurisdiction_code") @db.VarChar(60)
+  priorityOverride Priority? @map("priority_override")
+  sortOrder        Int       @default(0) @map("sort_order")
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category   Category   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId, isActive, sortOrder])
+  @@index([departmentId])
+  @@map("routing_rules")
+}
+
+model Report {
+  id                   String           @id @default(uuid()) @db.Uuid
+  publicReference      String           @unique @map("public_reference") @db.VarChar(32)
+  categoryId           String           @map("category_id") @db.Uuid
+  reporterUserId       String?          @map("reporter_user_id") @db.Uuid
+  title                String           @db.VarChar(120)
+  description          String           @db.Text
+  observedAt           DateTime?        @map("observed_at") @db.Timestamptz(6)
+  locationText         String           @map("location_text") @db.VarChar(250)
+  latitude             Decimal?         @db.Decimal(9, 6)
+  longitude            Decimal?         @db.Decimal(9, 6)
+  status               ReportStatus     @default(SUBMITTED)
+  priority             Priority         @default(NORMAL)
+  assignedDepartmentId String?          @map("assigned_department_id") @db.Uuid
+  assignedReviewerId   String?          @map("assigned_reviewer_id") @db.Uuid
+  isFlagged            Boolean          @default(false) @map("is_flagged")
+  moderationStatus     ModerationStatus @default(PENDING) @map("moderation_status")
+  moderationReason     String?          @map("moderation_reason") @db.Text
+  resolutionSummary    String?          @map("resolution_summary") @db.Text
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category           Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  reporterUser       User?       @relation("ReporterReports", fields: [reporterUserId], references: [id], onDelete: SetNull)
+  assignedDepartment Department? @relation(fields: [assignedDepartmentId], references: [id], onDelete: Restrict)
+  assignedReviewer   User?       @relation("AssignedReviewerReports", fields: [assignedReviewerId], references: [id], onDelete: SetNull)
+  evidence           Evidence[]
+  caseEvents         CaseEvent[]
+
+  @@index([status, createdAt])
+  @@index([assignedDepartmentId, status, createdAt])
+  @@index([categoryId, createdAt])
+  @@index([assignedReviewerId, status])
+  @@index([isFlagged, moderationStatus])
+  @@map("reports")
+}
+
+model Evidence {
+  id                String           @id @default(uuid()) @db.Uuid
+  reportId          String           @map("report_id") @db.Uuid
+  storageKey        String           @map("storage_key") @db.Text
+  originalFilename  String           @map("original_filename") @db.VarChar(255)
+  mimeType          String           @map("mime_type") @db.VarChar(120)
+  sizeBytes         BigInt           @map("size_bytes")
+  sha256            String           @db.Char(64)
+  moderationStatus  ModerationStatus @default(PENDING) @map("moderation_status")
+  moderationReason  String?          @map("moderation_reason") @db.Text
+  moderatedByUserId String?          @map("moderated_by_user_id") @db.Uuid
+  moderatedAt       DateTime?        @map("moderated_at") @db.Timestamptz(6)
+  uploadedAt        DateTime         @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+
+  report      Report @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  moderatedBy User?  @relation("EvidenceModerator", fields: [moderatedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([reportId])
+  @@index([moderationStatus])
+  @@map("evidence")
+}
+
+model CaseEvent {
+  id          String        @id @default(uuid()) @db.Uuid
+  reportId    String        @map("report_id") @db.Uuid
+  actorUserId String?       @map("actor_user_id") @db.Uuid
+  eventType   CaseEventType @map("event_type")
+  fromStatus  ReportStatus? @map("from_status")
+  toStatus    ReportStatus? @map("to_status")
+  isPublic    Boolean       @default(false) @map("is_public")
+  note        String?       @db.Text
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  actor  User?  @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([reportId, createdAt])
+  @@map("case_events")
+}
+
+// Append-only governance record.
+// Normal application repositories expose ONLY insert and read operations — never update or delete.
+// For production PostgreSQL, also revoke UPDATE and DELETE privileges on `audit_logs`
+// from the application database role.
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  action       String   @db.VarChar(100)
+  resourceType String   @map("resource_type") @db.VarChar(80)
+  resourceId   String?  @map("resource_id") @db.Uuid
+  reason       String?  @db.Text
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([resourceType, resourceId])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
 }

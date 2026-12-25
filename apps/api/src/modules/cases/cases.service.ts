@@ -1,0 +1,302 @@
+import { AppError } from '../../lib/errors.js';
+import {
+  type StaffContext,
+  staffCanAccessDepartment,
+  staffHasPermission,
+} from '../../middleware/authorize.js';
+import {
+  isNoteRequiredForStatus,
+  isRoleAllowedForTransition,
+  isTransitionAllowed,
+} from './case-workflow.js';
+import type { CasesRepository } from './cases.repository.js';
+import type {
+  AddCaseNoteInput,
+  AssignCaseInput,
+  StaffReportsQuery,
+  UpdateCaseStatusInput,
+} from './cases.schema.js';
+import {
+  type CaseEventDTO,
+  type StaffReportDetailDTO,
+  type StaffReportSummaryDTO,
+  toCaseEventDTO,
+  toStaffReportSummaryDTO,
+} from './cases.types.js';
+
+export class CasesService {
+  private readonly repo: CasesRepository;
+
+  constructor(repo: CasesRepository) {
+    this.repo = repo;
+  }
+
+  async listReports(
+    staff: StaffContext,
+    query: StaffReportsQuery,
+  ): Promise<{
+    items: StaffReportSummaryDTO[];
+    pagination: { page: number; limit: number; total: number };
+  }> {
+    if (!staffHasPermission(staff, 'cases:read_scoped')) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_PERMISSION',
+        'You do not have permission to view the department case queue.',
+      );
+    }
+
+    if (query.departmentId && !staffCanAccessDepartment(staff, query.departmentId)) {
+      throw new AppError(
+        403,
+        'DEPARTMENT_SCOPE_FORBIDDEN',
+        'You are not authorized to view cases in that department.',
+      );
+    }
+
+    const { items, total } = await this.repo.listReports({
+      allowedDepartmentIds: staff.hasGlobalCaseAccess ? 'ALL' : staff.scopedDepartmentIds,
+      status: query.status,
+      categoryCode: query.categoryCode,
+      departmentId: query.departmentId,
+      priority: query.priority,
+      assignedReviewerId: query.assignedToMe ? staff.userId : undefined,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+      page: query.page,
+      limit: query.limit,
+    });
+
+    return {
+      items: items.map(toStaffReportSummaryDTO),
+      pagination: { page: query.page, limit: query.limit, total },
+    };
+  }
+
+  async getReportDetail(
+    staff: StaffContext,
+    reportId: string,
+  ): Promise<StaffReportDetailDTO> {
+    if (!staffHasPermission(staff, 'cases:read_scoped')) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_PERMISSION',
+        'You do not have permission to view case details.',
+      );
+    }
+
+    const report = await this.repo.findReportById(reportId);
+    if (!report) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Case not found.');
+    }
+
+    if (!staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
+      throw new AppError(
+        403,
+        'DEPARTMENT_SCOPE_FORBIDDEN',
+        'You are not authorized to access cases outside your department.',
+      );
+    }
+
+    const [events, evidence] = await Promise.all([
+      this.repo.findEventsForReport(report.id),
+      this.repo.findEvidenceForReport(report.id),
+    ]);
+
+    return {
+      ...toStaffReportSummaryDTO(report),
+      description: report.description,
+      observedAt: report.observedAt ? report.observedAt.toISOString() : null,
+      location: {
+        label: report.locationText,
+        latitude: report.latitude,
+        longitude: report.longitude,
+        precision: 'APPROXIMATE',
+      },
+      resolutionSummary: report.resolutionSummary,
+      reporter: {
+        identityVisible: false,
+      },
+      evidence: evidence.map((e) => ({
+        id: e.id,
+        originalFilename: e.originalFilename,
+        mimeType: e.mimeType,
+        sizeBytes: Number(e.sizeBytes),
+        moderationStatus: e.moderationStatus,
+        uploadedAt: e.uploadedAt.toISOString(),
+      })),
+      events: events.map(toCaseEventDTO),
+    };
+  }
+
+  async updateStatus(
+    staff: StaffContext,
+    reportId: string,
+    input: UpdateCaseStatusInput,
+  ): Promise<{ report: StaffReportSummaryDTO; event: CaseEventDTO }> {
+    const report = await this.repo.findReportById(reportId);
+    if (!report) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Case not found.');
+    }
+
+    if (!staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
+      throw new AppError(
+        403,
+        'DEPARTMENT_SCOPE_FORBIDDEN',
+        'You are not authorized to update cases outside your department.',
+      );
+    }
+
+    if (!isRoleAllowedForTransition(report.status, input.status, staff.roles)) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_STATUS_TRANSITION',
+        'Your role is not permitted to perform this status transition.',
+      );
+    }
+
+    if (!isTransitionAllowed(report.status, input.status)) {
+      throw new AppError(
+        400,
+        'INVALID_STATUS_TRANSITION',
+        `Cannot transition case from ${report.status} to ${input.status}.`,
+      );
+    }
+
+    const trimmedNote = input.note?.trim() || null;
+    if (isNoteRequiredForStatus(input.status) && (!trimmedNote || trimmedNote.length < 5)) {
+      throw new AppError(
+        400,
+        'TRANSITION_NOTE_REQUIRED',
+        `A clear note or reason (minimum 5 characters) is required when moving to ${input.status}.`,
+      );
+    }
+
+    const eventType =
+      input.status === 'NEEDS_INFORMATION' ? 'CLARIFICATION_REQUESTED' : 'STATUS_CHANGED';
+
+    const result = await this.repo.transitionStatusWithEvent({
+      reportId: report.id,
+      actorUserId: staff.userId,
+      fromStatus: report.status,
+      toStatus: input.status,
+      eventType,
+      note: trimmedNote,
+      isPublic: input.isPublic,
+      resolutionSummary: input.status === 'RESOLVED' ? trimmedNote : undefined,
+      auditAction: 'CASE_STATUS_CHANGED',
+      auditMetadata: {
+        fromStatus: report.status,
+        toStatus: input.status,
+      },
+    });
+
+    return {
+      report: toStaffReportSummaryDTO(result.report),
+      event: toCaseEventDTO(result.event),
+    };
+  }
+
+  async assignCase(
+    staff: StaffContext,
+    reportId: string,
+    input: AssignCaseInput,
+  ): Promise<{ report: StaffReportSummaryDTO; event: CaseEventDTO }> {
+    const report = await this.repo.findReportById(reportId);
+    if (!report) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Case not found.');
+    }
+
+    const isReassignment =
+      report.assignedDepartmentId !== null &&
+      report.assignedDepartmentId !== input.departmentId;
+
+    if (isReassignment && !staffHasPermission(staff, 'cases:reassign')) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_REASSIGNMENT',
+        'You do not have permission to reassign cases to another department.',
+      );
+    }
+
+    if (!isReassignment && !staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
+      if (!staffHasPermission(staff, 'cases:reassign')) {
+        throw new AppError(
+          403,
+          'DEPARTMENT_SCOPE_FORBIDDEN',
+          'You are not authorized to assign cases outside your department.',
+        );
+      }
+    }
+
+    const trimmedReason = input.reason?.trim() || null;
+    if (isReassignment && (!trimmedReason || trimmedReason.length < 5)) {
+      throw new AppError(
+        400,
+        'REASSIGNMENT_REASON_REQUIRED',
+        'A reason (minimum 5 characters) is required when reassigning a case.',
+      );
+    }
+
+    const targetActive = await this.repo.isDepartmentActive(input.departmentId);
+    if (!targetActive) {
+      throw new AppError(
+        400,
+        'INVALID_DEPARTMENT',
+        'Target department does not exist or is inactive.',
+      );
+    }
+
+    const result = await this.repo.assignReportWithEvent({
+      reportId: report.id,
+      actorUserId: staff.userId,
+      departmentId: input.departmentId,
+      reviewerId: input.reviewerId ?? null,
+      previousDepartmentId: report.assignedDepartmentId,
+      reason: trimmedReason,
+      isReassignment,
+    });
+
+    return {
+      report: toStaffReportSummaryDTO(result.report),
+      event: toCaseEventDTO(result.event),
+    };
+  }
+
+  async addNote(
+    staff: StaffContext,
+    reportId: string,
+    input: AddCaseNoteInput,
+  ): Promise<CaseEventDTO> {
+    if (!staffHasPermission(staff, 'cases:add_note')) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_PERMISSION',
+        'You do not have permission to add case notes.',
+      );
+    }
+
+    const report = await this.repo.findReportById(reportId);
+    if (!report) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Case not found.');
+    }
+
+    if (!staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
+      throw new AppError(
+        403,
+        'DEPARTMENT_SCOPE_FORBIDDEN',
+        'You are not authorized to add notes to cases outside your department.',
+      );
+    }
+
+    const event = await this.repo.addNoteWithEvent({
+      reportId: report.id,
+      actorUserId: staff.userId,
+      note: input.note,
+      isPublic: input.isPublic,
+      eventType: 'NOTE_ADDED',
+    });
+
+    return toCaseEventDTO(event);
+  }
+}

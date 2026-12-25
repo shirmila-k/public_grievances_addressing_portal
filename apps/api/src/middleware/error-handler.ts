@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../lib/errors.js';
-import { env } from '../config/env.js';
+import { logger } from '../lib/logger.js';
 
 export function notFoundHandler(_req: Request, _res: Response, next: NextFunction): void {
   next(new AppError(404, 'NOT_FOUND', 'The requested resource was not found.'));
@@ -8,7 +8,7 @@ export function notFoundHandler(_req: Request, _res: Response, next: NextFunctio
 
 export function errorHandler(
   err: unknown,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
@@ -38,10 +38,13 @@ export function errorHandler(
     return;
   }
 
-  // Log error safely without exposing secrets or raw stack traces to clients
-  if (!env.isTest) {
-    console.error('[API ERROR]', err instanceof Error ? err.message : 'Unknown error');
-  }
+  // Log error safely without exposing secrets, PII, or raw stack traces to clients
+  logger.error('Unhandled API error', {
+    method: req.method,
+    path: req.path,
+    errorName: err instanceof Error ? err.name : 'UnknownError',
+    message: err instanceof Error ? err.message : 'Unknown error',
+  });
 
   res.status(500).json({
     error: {

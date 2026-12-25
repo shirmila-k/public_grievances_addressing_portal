@@ -1,0 +1,322 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type {
+  CaseEventType,
+  Priority,
+  ReportStatus,
+} from '../../contracts/enums.js';
+import type {
+  CaseEventRecord,
+  CaseEvidenceSummaryRecord,
+  StaffReportRecord,
+} from './cases.types.js';
+
+export interface StaffReportListFilters {
+  allowedDepartmentIds: string[] | 'ALL';
+  status?: ReportStatus;
+  categoryCode?: string;
+  departmentId?: string;
+  priority?: Priority;
+  assignedReviewerId?: string;
+  from?: Date;
+  to?: Date;
+  page: number;
+  limit: number;
+}
+
+export interface CasesRepository {
+  listReports(
+    filters: StaffReportListFilters,
+  ): Promise<{ items: StaffReportRecord[]; total: number }>;
+  findReportById(id: string): Promise<StaffReportRecord | null>;
+  findEventsForReport(reportId: string): Promise<CaseEventRecord[]>;
+  findEvidenceForReport(reportId: string): Promise<CaseEvidenceSummaryRecord[]>;
+  isDepartmentActive(departmentId: string): Promise<boolean>;
+  transitionStatusWithEvent(params: {
+    reportId: string;
+    actorUserId: string;
+    fromStatus: ReportStatus;
+    toStatus: ReportStatus;
+    eventType: CaseEventType;
+    note: string | null;
+    isPublic: boolean;
+    resolutionSummary?: string | null;
+    auditAction: string;
+    auditMetadata: Record<string, unknown>;
+  }): Promise<{ report: StaffReportRecord; event: CaseEventRecord }>;
+  assignReportWithEvent(params: {
+    reportId: string;
+    actorUserId: string;
+    departmentId: string;
+    reviewerId: string | null;
+    previousDepartmentId: string | null;
+    reason: string | null;
+    isReassignment: boolean;
+  }): Promise<{ report: StaffReportRecord; event: CaseEventRecord }>;
+  addNoteWithEvent(params: {
+    reportId: string;
+    actorUserId: string;
+    note: string;
+    isPublic: boolean;
+    eventType: CaseEventType;
+  }): Promise<CaseEventRecord>;
+}
+
+const reportSelect = {
+  id: true,
+  publicReference: true,
+  categoryId: true,
+  category: { select: { code: true, name: true } },
+  title: true,
+  description: true,
+  observedAt: true,
+  locationText: true,
+  latitude: true,
+  longitude: true,
+  status: true,
+  priority: true,
+  assignedDepartmentId: true,
+  assignedDepartment: { select: { name: true } },
+  assignedReviewerId: true,
+  isFlagged: true,
+  moderationStatus: true,
+  resolutionSummary: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.ReportSelect;
+
+type SelectedReport = Prisma.ReportGetPayload<{ select: typeof reportSelect }>;
+
+function mapReport(r: SelectedReport): StaffReportRecord {
+  return {
+    id: r.id,
+    publicReference: r.publicReference,
+    categoryId: r.categoryId,
+    categoryCode: r.category.code,
+    categoryName: r.category.name,
+    title: r.title,
+    description: r.description,
+    observedAt: r.observedAt,
+    locationText: r.locationText,
+    latitude: r.latitude !== null ? Number(r.latitude) : null,
+    longitude: r.longitude !== null ? Number(r.longitude) : null,
+    status: r.status,
+    priority: r.priority,
+    assignedDepartmentId: r.assignedDepartmentId,
+    assignedDepartmentName: r.assignedDepartment?.name ?? null,
+    assignedReviewerId: r.assignedReviewerId,
+    isFlagged: r.isFlagged,
+    moderationStatus: r.moderationStatus,
+    resolutionSummary: r.resolutionSummary,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+export class PrismaCasesRepository implements CasesRepository {
+  private readonly db: PrismaClient;
+
+  constructor(db: PrismaClient) {
+    this.db = db;
+  }
+
+  async isDepartmentActive(departmentId: string): Promise<boolean> {
+    const dept = await this.db.department.findUnique({
+      where: { id: departmentId },
+      select: { isActive: true },
+    });
+    return Boolean(dept?.isActive);
+  }
+
+  async listReports(
+    filters: StaffReportListFilters,
+  ): Promise<{ items: StaffReportRecord[]; total: number }> {
+    const where: Prisma.ReportWhereInput = {};
+
+    if (filters.allowedDepartmentIds !== 'ALL') {
+      where.assignedDepartmentId = { in: filters.allowedDepartmentIds };
+    }
+    if (filters.departmentId) {
+      where.assignedDepartmentId = filters.departmentId;
+    }
+    if (filters.status) where.status = filters.status;
+    if (filters.priority) where.priority = filters.priority;
+    if (filters.categoryCode) where.category = { code: filters.categoryCode };
+    if (filters.assignedReviewerId) where.assignedReviewerId = filters.assignedReviewerId;
+    if (filters.from || filters.to) {
+      where.createdAt = {
+        ...(filters.from ? { gte: filters.from } : {}),
+        ...(filters.to ? { lte: filters.to } : {}),
+      };
+    }
+
+    const skip = (filters.page - 1) * filters.limit;
+    const [rows, total] = await this.db.$transaction([
+      this.db.report.findMany({
+        where,
+        select: reportSelect,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: filters.limit,
+      }),
+      this.db.report.count({ where }),
+    ]);
+
+    return { items: rows.map(mapReport), total };
+  }
+
+  async findReportById(id: string): Promise<StaffReportRecord | null> {
+    const row = await this.db.report.findUnique({
+      where: { id },
+      select: reportSelect,
+    });
+    return row ? mapReport(row) : null;
+  }
+
+  async findEventsForReport(reportId: string): Promise<CaseEventRecord[]> {
+    return this.db.caseEvent.findMany({
+      where: { reportId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findEvidenceForReport(reportId: string): Promise<CaseEvidenceSummaryRecord[]> {
+    return this.db.evidence.findMany({
+      where: { reportId },
+      select: {
+        id: true,
+        originalFilename: true,
+        mimeType: true,
+        sizeBytes: true,
+        moderationStatus: true,
+        uploadedAt: true,
+      },
+      orderBy: { uploadedAt: 'asc' },
+    });
+  }
+
+  async transitionStatusWithEvent(params: {
+    reportId: string;
+    actorUserId: string;
+    fromStatus: ReportStatus;
+    toStatus: ReportStatus;
+    eventType: CaseEventType;
+    note: string | null;
+    isPublic: boolean;
+    resolutionSummary?: string | null;
+    auditAction: string;
+    auditMetadata: Record<string, unknown>;
+  }): Promise<{ report: StaffReportRecord; event: CaseEventRecord }> {
+    const [report, event] = await this.db.$transaction([
+      this.db.report.update({
+        where: { id: params.reportId },
+        data: {
+          status: params.toStatus,
+          ...(params.resolutionSummary !== undefined
+            ? { resolutionSummary: params.resolutionSummary }
+            : {}),
+        },
+        select: reportSelect,
+      }),
+      this.db.caseEvent.create({
+        data: {
+          reportId: params.reportId,
+          actorUserId: params.actorUserId,
+          eventType: params.eventType,
+          fromStatus: params.fromStatus,
+          toStatus: params.toStatus,
+          isPublic: params.isPublic,
+          note: params.note,
+        },
+      }),
+      this.db.auditLog.create({
+        data: {
+          actorUserId: params.actorUserId,
+          action: params.auditAction,
+          resourceType: 'REPORT',
+          resourceId: params.reportId,
+          reason: params.note,
+          metadata: params.auditMetadata as Prisma.InputJsonValue,
+        },
+      }),
+    ]);
+
+    return { report: mapReport(report), event };
+  }
+
+  async assignReportWithEvent(params: {
+    reportId: string;
+    actorUserId: string;
+    departmentId: string;
+    reviewerId: string | null;
+    previousDepartmentId: string | null;
+    reason: string | null;
+    isReassignment: boolean;
+  }): Promise<{ report: StaffReportRecord; event: CaseEventRecord }> {
+    const eventType: CaseEventType = params.isReassignment ? 'REASSIGNED' : 'ASSIGNED';
+    const [report, event] = await this.db.$transaction([
+      this.db.report.update({
+        where: { id: params.reportId },
+        data: {
+          assignedDepartmentId: params.departmentId,
+          assignedReviewerId: params.reviewerId,
+        },
+        select: reportSelect,
+      }),
+      this.db.caseEvent.create({
+        data: {
+          reportId: params.reportId,
+          actorUserId: params.actorUserId,
+          eventType,
+          isPublic: false,
+          note: params.reason,
+        },
+      }),
+      this.db.auditLog.create({
+        data: {
+          actorUserId: params.actorUserId,
+          action: params.isReassignment ? 'CASE_REASSIGNED' : 'CASE_ASSIGNED',
+          resourceType: 'REPORT',
+          resourceId: params.reportId,
+          reason: params.reason,
+          metadata: {
+            previousDepartmentId: params.previousDepartmentId,
+            newDepartmentId: params.departmentId,
+            assignedReviewerId: params.reviewerId,
+          },
+        },
+      }),
+    ]);
+
+    return { report: mapReport(report), event };
+  }
+
+  async addNoteWithEvent(params: {
+    reportId: string;
+    actorUserId: string;
+    note: string;
+    isPublic: boolean;
+    eventType: CaseEventType;
+  }): Promise<CaseEventRecord> {
+    const [event] = await this.db.$transaction([
+      this.db.caseEvent.create({
+        data: {
+          reportId: params.reportId,
+          actorUserId: params.actorUserId,
+          eventType: params.eventType,
+          isPublic: params.isPublic,
+          note: params.note,
+        },
+      }),
+      this.db.auditLog.create({
+        data: {
+          actorUserId: params.actorUserId,
+          action: 'CASE_NOTE_ADDED',
+          resourceType: 'REPORT',
+          resourceId: params.reportId,
+          metadata: { isPublic: params.isPublic },
+        },
+      }),
+    ]);
+    return event;
+  }
+}
