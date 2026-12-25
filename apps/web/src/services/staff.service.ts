@@ -1,7 +1,10 @@
+import type { ReportStatus } from '@/types/common';
 import type {
+  StaffCaseEvent,
   StaffCategory,
   StaffDashboardSummary,
   StaffDepartment,
+  StaffEligibleReviewer,
   StaffIdentity,
   StaffPagination,
   StaffReportDetail,
@@ -63,5 +66,44 @@ export const staffService = {
       `/staff/reports/${encodeURIComponent(id)}`,
     );
     return res.data.data.report;
+  },
+
+  async getEligibleReviewers(departmentId: string): Promise<StaffEligibleReviewer[]> {
+    const res = await apiClient.get<{ data: { reviewers: StaffEligibleReviewer[] } }>(
+      '/staff/reports/eligible-reviewers',
+      { params: { departmentId } },
+    );
+    return res.data.data.reviewers;
+  },
+
+  async updateStatus(
+    reportId: string,
+    payload: { status: ReportStatus; note?: string; isPublic: boolean },
+  ): Promise<{ report: StaffReportSummary; event: StaffCaseEvent }> {
+    const res = await apiClient.patch<{
+      data: { report: StaffReportSummary; event: StaffCaseEvent };
+    }>(`/staff/reports/${encodeURIComponent(reportId)}/status`, payload);
+    return res.data.data;
+  },
+
+  async assignCase(
+    reportId: string,
+    payload: { departmentId: string; reviewerId: string | null; reason?: string },
+  ): Promise<{ report: StaffReportSummary; event: StaffCaseEvent }> {
+    const res = await apiClient.patch<{
+      data: { report: StaffReportSummary; event: StaffCaseEvent };
+    }>(`/staff/reports/${encodeURIComponent(reportId)}/assignment`, payload);
+    return res.data.data;
+  },
+
+  async addNote(
+    reportId: string,
+    payload: { note: string; isPublic: boolean },
+  ): Promise<StaffCaseEvent> {
+    const res = await apiClient.post<{ data: { event: StaffCaseEvent } }>(
+      `/staff/reports/${encodeURIComponent(reportId)}/notes`,
+      payload,
+    );
+    return res.data.data.event;
   },
 };

@@ -3,18 +3,27 @@ import type {
   ModerationStatus,
   Priority,
   ReportStatus,
+  UserRole,
 } from '../../contracts/enums.js';
+import type { AllowedTransitionOption } from './case-workflow.js';
 
 export interface CaseEventRecord {
   id: string;
   reportId: string;
   actorUserId: string | null;
+  actorDisplayName?: string | null;
   eventType: CaseEventType;
   fromStatus: ReportStatus | null;
   toStatus: ReportStatus | null;
   isPublic: boolean;
   note: string | null;
   createdAt: Date;
+}
+
+export interface EligibleReviewerDTO {
+  id: string;
+  displayName: string;
+  role: UserRole;
 }
 
 export interface CaseEvidenceSummaryRecord {
@@ -90,6 +99,7 @@ export interface StaffDashboardSummaryDTO {
 export interface CaseEventDTO {
   id: string;
   actorUserId: string | null;
+  actorDisplayName: string | null;
   eventType: CaseEventType;
   fromStatus: ReportStatus | null;
   toStatus: ReportStatus | null;
@@ -115,6 +125,7 @@ export interface StaffReportDetailDTO extends StaffReportSummaryDTO {
   reporter: {
     identityVisible: false;
   };
+  allowedTransitions: AllowedTransitionOption[];
   evidence: Array<{
     id: string;
     originalFilename: string;
@@ -151,6 +162,7 @@ export function toCaseEventDTO(e: CaseEventRecord): CaseEventDTO {
   return {
     id: e.id,
     actorUserId: e.actorUserId,
+    actorDisplayName: e.actorDisplayName ?? null,
     eventType: e.eventType,
     fromStatus: e.fromStatus,
     toStatus: e.toStatus,

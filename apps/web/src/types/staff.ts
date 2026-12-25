@@ -71,12 +71,26 @@ export interface StaffReportSummary {
 export interface StaffCaseEvent {
   id: string;
   actorUserId: string | null;
+  actorDisplayName: string | null;
   eventType: string;
   fromStatus: ReportStatus | null;
   toStatus: ReportStatus | null;
   isPublic: boolean;
   note: string | null;
   createdAt: string;
+}
+
+export interface StaffAllowedTransition {
+  toStatus: ReportStatus;
+  noteRequired: boolean;
+  isSensitive: boolean;
+  noteLabel: string;
+}
+
+export interface StaffEligibleReviewer {
+  id: string;
+  displayName: string;
+  role: StaffRole;
 }
 
 export interface StaffEvidenceMetadata {
@@ -101,6 +115,7 @@ export interface StaffReportDetail extends StaffReportSummary {
   reporter: {
     identityVisible: false;
   };
+  allowedTransitions: StaffAllowedTransition[];
   evidence: StaffEvidenceMetadata[];
   events: StaffCaseEvent[];
 }

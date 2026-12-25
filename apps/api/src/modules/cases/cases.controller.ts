@@ -3,6 +3,7 @@ import type { StaffAuthenticatedRequest } from '../../middleware/authorize.js';
 import type {
   AddCaseNoteInput,
   AssignCaseInput,
+  EligibleReviewersQuery,
   StaffReportsQuery,
   UpdateCaseStatusInput,
 } from './cases.schema.js';
@@ -13,6 +14,12 @@ export function createCasesController(service: CasesService) {
     async getDashboardSummary(req: StaffAuthenticatedRequest, res: Response): Promise<void> {
       const summary = await service.getDashboardSummary(req.staff!);
       res.status(200).json({ data: { summary } });
+    },
+
+    async listEligibleReviewers(req: StaffAuthenticatedRequest, res: Response): Promise<void> {
+      const query = req.query as unknown as EligibleReviewersQuery;
+      const reviewers = await service.listEligibleReviewers(req.staff!, query.departmentId);
+      res.status(200).json({ data: { reviewers } });
     },
 
     async listReports(req: StaffAuthenticatedRequest, res: Response): Promise<void> {

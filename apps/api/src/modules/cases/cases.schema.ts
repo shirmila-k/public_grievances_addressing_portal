@@ -27,6 +27,10 @@ export const updateCaseStatusSchema = z.object({
   isPublic: z.boolean().optional().default(true),
 });
 
+export const eligibleReviewersQuerySchema = z.object({
+  departmentId: uuidSchema,
+});
+
 export const assignCaseSchema = z.object({
   departmentId: uuidSchema,
   reviewerId: uuidSchema.nullable().optional(),
@@ -38,6 +42,7 @@ export const addCaseNoteSchema = z.object({
   isPublic: z.boolean().optional().default(false),
 });
 
+export type EligibleReviewersQuery = z.infer<typeof eligibleReviewersQuerySchema>;
 export type StaffReportsQuery = z.infer<typeof staffReportsQuerySchema>;
 export type UpdateCaseStatusInput = z.infer<typeof updateCaseStatusSchema>;
 export type AssignCaseInput = z.infer<typeof assignCaseSchema>;

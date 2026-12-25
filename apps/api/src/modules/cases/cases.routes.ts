@@ -6,6 +6,7 @@ import { createCasesController } from './cases.controller.js';
 import {
   addCaseNoteSchema,
   assignCaseSchema,
+  eligibleReviewersQuerySchema,
   staffReportsQuerySchema,
   updateCaseStatusSchema,
 } from './cases.schema.js';
@@ -29,6 +30,15 @@ export function createCasesRouter(service: CasesService): Router {
   router.get('/', validateQuery(staffReportsQuerySchema), (req, res, next) => {
     controller.listReports(req, res).catch(next);
   });
+
+  // Register before `/:id` so Express does not treat `eligible-reviewers` as a UUID param
+  router.get(
+    '/eligible-reviewers',
+    validateQuery(eligibleReviewersQuerySchema),
+    (req, res, next) => {
+      controller.listEligibleReviewers(req, res).catch(next);
+    },
+  );
 
   router.get('/:id', validateParams(idParamSchema), (req, res, next) => {
     controller.getReportDetail(req, res).catch(next);

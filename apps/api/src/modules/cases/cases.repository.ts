@@ -7,6 +7,7 @@ import type {
 import type {
   CaseEventRecord,
   CaseEvidenceSummaryRecord,
+  EligibleReviewerDTO,
   StaffReportRecord,
 } from './cases.types.js';
 
@@ -46,6 +47,11 @@ export interface CasesRepository {
   findEventsForReport(reportId: string): Promise<CaseEventRecord[]>;
   findEvidenceForReport(reportId: string): Promise<CaseEvidenceSummaryRecord[]>;
   isDepartmentActive(departmentId: string): Promise<boolean>;
+  isReviewerEligibleForDepartment(
+    reviewerId: string,
+    departmentId: string,
+  ): Promise<boolean>;
+  listEligibleReviewers(departmentId: string): Promise<EligibleReviewerDTO[]>;
   transitionStatusWithEvent(params: {
     reportId: string;
     actorUserId: string;
@@ -142,6 +148,44 @@ export class PrismaCasesRepository implements CasesRepository {
       select: { isActive: true },
     });
     return Boolean(dept?.isActive);
+  }
+
+  async isReviewerEligibleForDepartment(
+    reviewerId: string,
+    departmentId: string,
+  ): Promise<boolean> {
+    const assignment = await this.db.userDepartmentRole.findFirst({
+      where: {
+        userId: reviewerId,
+        departmentId,
+        role: { in: ['REVIEWER', 'ADMIN'] },
+        user: { isActive: true },
+        department: { isActive: true },
+      },
+      select: { id: true },
+    });
+    return Boolean(assignment);
+  }
+
+  async listEligibleReviewers(departmentId: string): Promise<EligibleReviewerDTO[]> {
+    const rows = await this.db.userDepartmentRole.findMany({
+      where: {
+        departmentId,
+        role: { in: ['REVIEWER', 'ADMIN'] },
+        user: { isActive: true },
+        department: { isActive: true },
+      },
+      select: {
+        role: true,
+        user: { select: { id: true, displayName: true } },
+      },
+      orderBy: { user: { displayName: 'asc' } },
+    });
+    return rows.map((row) => ({
+      id: row.user.id,
+      displayName: row.user.displayName,
+      role: row.role,
+    }));
   }
 
   async listReports(
@@ -251,10 +295,23 @@ export class PrismaCasesRepository implements CasesRepository {
   }
 
   async findEventsForReport(reportId: string): Promise<CaseEventRecord[]> {
-    return this.db.caseEvent.findMany({
+    const rows = await this.db.caseEvent.findMany({
       where: { reportId },
+      include: { actor: { select: { displayName: true } } },
       orderBy: { createdAt: 'asc' },
     });
+    return rows.map((row) => ({
+      id: row.id,
+      reportId: row.reportId,
+      actorUserId: row.actorUserId,
+      actorDisplayName: row.actor?.displayName ?? null,
+      eventType: row.eventType,
+      fromStatus: row.fromStatus,
+      toStatus: row.toStatus,
+      isPublic: row.isPublic,
+      note: row.note,
+      createdAt: row.createdAt,
+    }));
   }
 
   async findEvidenceForReport(reportId: string): Promise<CaseEvidenceSummaryRecord[]> {
@@ -305,6 +362,7 @@ export class PrismaCasesRepository implements CasesRepository {
           isPublic: params.isPublic,
           note: params.note,
         },
+        include: { actor: { select: { displayName: true } } },
       }),
       this.db.auditLog.create({
         data: {
@@ -318,7 +376,21 @@ export class PrismaCasesRepository implements CasesRepository {
       }),
     ]);
 
-    return { report: mapReport(report), event };
+    return {
+      report: mapReport(report),
+      event: {
+        id: event.id,
+        reportId: event.reportId,
+        actorUserId: event.actorUserId,
+        actorDisplayName: event.actor?.displayName ?? null,
+        eventType: event.eventType,
+        fromStatus: event.fromStatus,
+        toStatus: event.toStatus,
+        isPublic: event.isPublic,
+        note: event.note,
+        createdAt: event.createdAt,
+      },
+    };
   }
 
   async assignReportWithEvent(params: {
@@ -348,6 +420,7 @@ export class PrismaCasesRepository implements CasesRepository {
           isPublic: false,
           note: params.reason,
         },
+        include: { actor: { select: { displayName: true } } },
       }),
       this.db.auditLog.create({
         data: {
@@ -365,7 +438,21 @@ export class PrismaCasesRepository implements CasesRepository {
       }),
     ]);
 
-    return { report: mapReport(report), event };
+    return {
+      report: mapReport(report),
+      event: {
+        id: event.id,
+        reportId: event.reportId,
+        actorUserId: event.actorUserId,
+        actorDisplayName: event.actor?.displayName ?? null,
+        eventType: event.eventType,
+        fromStatus: event.fromStatus,
+        toStatus: event.toStatus,
+        isPublic: event.isPublic,
+        note: event.note,
+        createdAt: event.createdAt,
+      },
+    };
   }
 
   async addNoteWithEvent(params: {
@@ -384,6 +471,7 @@ export class PrismaCasesRepository implements CasesRepository {
           isPublic: params.isPublic,
           note: params.note,
         },
+        include: { actor: { select: { displayName: true } } },
       }),
       this.db.auditLog.create({
         data: {
@@ -395,6 +483,17 @@ export class PrismaCasesRepository implements CasesRepository {
         },
       }),
     ]);
-    return event;
+    return {
+      id: event.id,
+      reportId: event.reportId,
+      actorUserId: event.actorUserId,
+      actorDisplayName: event.actor?.displayName ?? null,
+      eventType: event.eventType,
+      fromStatus: event.fromStatus,
+      toStatus: event.toStatus,
+      isPublic: event.isPublic,
+      note: event.note,
+      createdAt: event.createdAt,
+    };
   }
 }

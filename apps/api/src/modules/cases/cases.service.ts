@@ -5,6 +5,7 @@ import {
   staffHasPermission,
 } from '../../middleware/authorize.js';
 import {
+  getAllowedTransitionOptions,
   isNoteRequiredForStatus,
   isRoleAllowedForTransition,
   isTransitionAllowed,
@@ -18,6 +19,7 @@ import type {
 } from './cases.schema.js';
 import {
   type CaseEventDTO,
+  type EligibleReviewerDTO,
   type StaffDashboardSummaryDTO,
   type StaffReportDetailDTO,
   type StaffReportSummaryDTO,
@@ -104,6 +106,20 @@ export class CasesService {
     };
   }
 
+  async listEligibleReviewers(
+    staff: StaffContext,
+    departmentId: string,
+  ): Promise<EligibleReviewerDTO[]> {
+    if (!staffCanAccessDepartment(staff, departmentId)) {
+      throw new AppError(
+        403,
+        'DEPARTMENT_SCOPE_FORBIDDEN',
+        'You are not authorized to view reviewers for that department.',
+      );
+    }
+    return this.repo.listEligibleReviewers(departmentId);
+  }
+
   async getReportDetail(
     staff: StaffContext,
     reportId: string,
@@ -148,6 +164,7 @@ export class CasesService {
       reporter: {
         identityVisible: false,
       },
+      allowedTransitions: getAllowedTransitionOptions(report.status, staff.roles),
       evidence: evidence.map((e) => ({
         id: e.id,
         originalFilename: e.originalFilename,
@@ -191,6 +208,14 @@ export class CasesService {
         400,
         'INVALID_STATUS_TRANSITION',
         `Cannot transition case from ${report.status} to ${input.status}.`,
+      );
+    }
+
+    if (input.status === 'ASSIGNED' && !report.assignedDepartmentId) {
+      throw new AppError(
+        400,
+        'ASSIGNMENT_REQUIRED',
+        'Assign the case to a department before moving its status to ASSIGNED.',
       );
     }
 
@@ -238,11 +263,17 @@ export class CasesService {
       throw new AppError(404, 'REPORT_NOT_FOUND', 'Case not found.');
     }
 
-    const isReassignment =
+    const isDepartmentChange =
       report.assignedDepartmentId !== null &&
       report.assignedDepartmentId !== input.departmentId;
+    const nextReviewerId =
+      input.reviewerId === undefined ? report.assignedReviewerId : input.reviewerId;
+    const isReviewerChange =
+      report.assignedReviewerId !== null &&
+      report.assignedReviewerId !== nextReviewerId;
+    const isReassignment = isDepartmentChange || isReviewerChange;
 
-    if (isReassignment && !staffHasPermission(staff, 'cases:reassign')) {
+    if (isDepartmentChange && !staffHasPermission(staff, 'cases:reassign')) {
       throw new AppError(
         403,
         'FORBIDDEN_REASSIGNMENT',
@@ -250,7 +281,7 @@ export class CasesService {
       );
     }
 
-    if (!isReassignment && !staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
+    if (!isDepartmentChange && !staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
       if (!staffHasPermission(staff, 'cases:reassign')) {
         throw new AppError(
           403,
@@ -278,11 +309,25 @@ export class CasesService {
       );
     }
 
+    if (nextReviewerId) {
+      const reviewerEligible = await this.repo.isReviewerEligibleForDepartment(
+        nextReviewerId,
+        input.departmentId,
+      );
+      if (!reviewerEligible) {
+        throw new AppError(
+          400,
+          'INELIGIBLE_REVIEWER',
+          'Selected reviewer must be an active staff member assigned to the target department.',
+        );
+      }
+    }
+
     const result = await this.repo.assignReportWithEvent({
       reportId: report.id,
       actorUserId: staff.userId,
       departmentId: input.departmentId,
-      reviewerId: input.reviewerId ?? null,
+      reviewerId: nextReviewerId,
       previousDepartmentId: report.assignedDepartmentId,
       reason: trimmedReason,
       isReassignment,
