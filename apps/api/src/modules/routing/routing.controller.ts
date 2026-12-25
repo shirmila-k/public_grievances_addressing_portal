@@ -1,6 +1,10 @@
 import type { Response } from 'express';
 import type { StaffAuthenticatedRequest } from '../../middleware/authorize.js';
-import type { CreateRoutingRuleInput, UpdateRoutingRuleInput } from './routing.schema.js';
+import type {
+  CreateRoutingRuleInput,
+  SuggestRoutingQuery,
+  UpdateRoutingRuleInput,
+} from './routing.schema.js';
 import type { RoutingService } from './routing.service.js';
 
 export function createRoutingController(service: RoutingService) {
@@ -8,6 +12,15 @@ export function createRoutingController(service: RoutingService) {
     async listRules(_req: StaffAuthenticatedRequest, res: Response): Promise<void> {
       const routingRules = await service.listRules();
       res.status(200).json({ data: { routingRules } });
+    },
+
+    async suggestDepartment(req: StaffAuthenticatedRequest, res: Response): Promise<void> {
+      const query = req.query as unknown as SuggestRoutingQuery;
+      const suggestion = await service.suggestDepartment(
+        query.categoryId,
+        query.jurisdictionCode,
+      );
+      res.status(200).json({ data: { suggestion } });
     },
 
     async createRule(req: StaffAuthenticatedRequest, res: Response): Promise<void> {

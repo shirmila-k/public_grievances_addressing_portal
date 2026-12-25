@@ -3,6 +3,7 @@ import type { ModerationStatus } from '../../contracts/enums.js';
 import type {
   ModerationQueueEvidenceItem,
   ModerationQueueReportItem,
+  ModerationReasonCategory,
 } from './moderation.types.js';
 
 export interface ModerationRepository {
@@ -17,6 +18,7 @@ export interface ModerationRepository {
     actorUserId: string;
     isFlagged: boolean;
     moderationStatus: ModerationStatus;
+    reasonCategory?: ModerationReasonCategory;
     reason: string;
   }): Promise<ModerationQueueReportItem>;
   moderateEvidence(params: {
@@ -24,9 +26,23 @@ export interface ModerationRepository {
     reportId: string;
     actorUserId: string;
     moderationStatus: 'APPROVED' | 'REJECTED';
+    reasonCategory?: ModerationReasonCategory;
     reason: string;
   }): Promise<ModerationQueueEvidenceItem>;
 }
+
+const moderationReportSelect = {
+  id: true,
+  publicReference: true,
+  title: true,
+  description: true,
+  category: { select: { name: true } },
+  status: true,
+  isFlagged: true,
+  moderationStatus: true,
+  moderationReason: true,
+  createdAt: true,
+} as const;
 
 export class PrismaModerationRepository implements ModerationRepository {
   private readonly db: PrismaClient;
@@ -39,21 +55,12 @@ export class PrismaModerationRepository implements ModerationRepository {
     reports: ModerationQueueReportItem[];
     evidence: ModerationQueueEvidenceItem[];
   }> {
-    const [reports, evidence] = await this.db.$transaction([
+    const [reportRows, evidence] = await this.db.$transaction([
       this.db.report.findMany({
         where: {
           OR: [{ isFlagged: true }, { moderationStatus: 'PENDING' }],
         },
-        select: {
-          id: true,
-          publicReference: true,
-          title: true,
-          status: true,
-          isFlagged: true,
-          moderationStatus: true,
-          moderationReason: true,
-          createdAt: true,
-        },
+        select: moderationReportSelect,
         orderBy: [{ isFlagged: 'desc' }, { createdAt: 'desc' }],
         take: 100,
       }),
@@ -74,23 +81,41 @@ export class PrismaModerationRepository implements ModerationRepository {
       }),
     ]);
 
-    return { reports, evidence };
+    return {
+      reports: reportRows.map((r) => ({
+        id: r.id,
+        publicReference: r.publicReference,
+        title: r.title,
+        description: r.description,
+        categoryName: r.category.name,
+        status: r.status,
+        isFlagged: r.isFlagged,
+        moderationStatus: r.moderationStatus,
+        moderationReason: r.moderationReason,
+        createdAt: r.createdAt,
+      })),
+      evidence,
+    };
   }
 
   async findReportById(id: string): Promise<ModerationQueueReportItem | null> {
-    return this.db.report.findUnique({
+    const r = await this.db.report.findUnique({
       where: { id },
-      select: {
-        id: true,
-        publicReference: true,
-        title: true,
-        status: true,
-        isFlagged: true,
-        moderationStatus: true,
-        moderationReason: true,
-        createdAt: true,
-      },
+      select: moderationReportSelect,
     });
+    if (!r) return null;
+    return {
+      id: r.id,
+      publicReference: r.publicReference,
+      title: r.title,
+      description: r.description,
+      categoryName: r.category.name,
+      status: r.status,
+      isFlagged: r.isFlagged,
+      moderationStatus: r.moderationStatus,
+      moderationReason: r.moderationReason,
+      createdAt: r.createdAt,
+    };
   }
 
   async findEvidenceById(id: string): Promise<ModerationQueueEvidenceItem | null> {
@@ -114,6 +139,7 @@ export class PrismaModerationRepository implements ModerationRepository {
     actorUserId: string;
     isFlagged: boolean;
     moderationStatus: ModerationStatus;
+    reasonCategory?: ModerationReasonCategory;
     reason: string;
   }): Promise<ModerationQueueReportItem> {
     const eventType =
@@ -131,16 +157,7 @@ export class PrismaModerationRepository implements ModerationRepository {
           moderationStatus: params.moderationStatus,
           moderationReason: params.reason,
         },
-        select: {
-          id: true,
-          publicReference: true,
-          title: true,
-          status: true,
-          isFlagged: true,
-          moderationStatus: true,
-          moderationReason: true,
-          createdAt: true,
-        },
+        select: moderationReportSelect,
       }),
       this.db.caseEvent.create({
         data: {
@@ -148,7 +165,9 @@ export class PrismaModerationRepository implements ModerationRepository {
           actorUserId: params.actorUserId,
           eventType,
           isPublic: false,
-          note: params.reason,
+          note: params.reasonCategory
+            ? `[${params.reasonCategory}] ${params.reason}`
+            : params.reason,
         },
       }),
       this.db.auditLog.create({
@@ -161,12 +180,24 @@ export class PrismaModerationRepository implements ModerationRepository {
           metadata: {
             isFlagged: params.isFlagged,
             moderationStatus: params.moderationStatus,
+            ...(params.reasonCategory ? { reasonCategory: params.reasonCategory } : {}),
           },
         },
       }),
     ]);
 
-    return updated;
+    return {
+      id: updated.id,
+      publicReference: updated.publicReference,
+      title: updated.title,
+      description: updated.description,
+      categoryName: updated.category.name,
+      status: updated.status,
+      isFlagged: updated.isFlagged,
+      moderationStatus: updated.moderationStatus,
+      moderationReason: updated.moderationReason,
+      createdAt: updated.createdAt,
+    };
   }
 
   async moderateEvidence(params: {
@@ -174,6 +205,7 @@ export class PrismaModerationRepository implements ModerationRepository {
     reportId: string;
     actorUserId: string;
     moderationStatus: 'APPROVED' | 'REJECTED';
+    reasonCategory?: ModerationReasonCategory;
     reason: string;
   }): Promise<ModerationQueueEvidenceItem> {
     const [updated] = await this.db.$transaction([
@@ -202,7 +234,9 @@ export class PrismaModerationRepository implements ModerationRepository {
           actorUserId: params.actorUserId,
           eventType: 'EVIDENCE_MODERATED',
           isPublic: false,
-          note: params.reason,
+          note: params.reasonCategory
+            ? `[${params.reasonCategory}] ${params.reason}`
+            : params.reason,
         },
       }),
       this.db.auditLog.create({
@@ -215,6 +249,7 @@ export class PrismaModerationRepository implements ModerationRepository {
           metadata: {
             reportId: params.reportId,
             moderationStatus: params.moderationStatus,
+            ...(params.reasonCategory ? { reasonCategory: params.reasonCategory } : {}),
           },
         },
       }),

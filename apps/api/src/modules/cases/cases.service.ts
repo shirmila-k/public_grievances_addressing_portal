@@ -4,6 +4,7 @@ import {
   staffCanAccessDepartment,
   staffHasPermission,
 } from '../../middleware/authorize.js';
+import type { AuditService } from '../audit/audit.service.js';
 import {
   getAllowedTransitionOptions,
   isNoteRequiredForStatus,
@@ -14,6 +15,7 @@ import type { CasesRepository } from './cases.repository.js';
 import type {
   AddCaseNoteInput,
   AssignCaseInput,
+  EvidenceAccessRequestInput,
   StaffReportsQuery,
   UpdateCaseStatusInput,
 } from './cases.schema.js';
@@ -27,11 +29,29 @@ import {
   toStaffReportSummaryDTO,
 } from './cases.types.js';
 
+export interface EvidenceAccessAdapter {
+  createSignedReadUrl(params: {
+    evidenceId: string;
+    reportId: string;
+    ttlSeconds: number;
+  }): Promise<{ url: string; expiresAt: string }>;
+}
+
 export class CasesService {
   private readonly repo: CasesRepository;
+  private readonly auditService?: AuditService;
+  private readonly evidenceStorage?: EvidenceAccessAdapter;
 
-  constructor(repo: CasesRepository) {
+  constructor(
+    repo: CasesRepository,
+    options?: {
+      auditService?: AuditService;
+      evidenceStorage?: EvidenceAccessAdapter;
+    },
+  ) {
     this.repo = repo;
+    this.auditService = options?.auditService;
+    this.evidenceStorage = options?.evidenceStorage;
   }
 
   async getDashboardSummary(staff: StaffContext): Promise<StaffDashboardSummaryDTO> {
@@ -231,6 +251,17 @@ export class CasesService {
     const eventType =
       input.status === 'NEEDS_INFORMATION' ? 'CLARIFICATION_REQUESTED' : 'STATUS_CHANGED';
 
+    const auditAction =
+      input.status === 'RESOLVED'
+        ? 'CASE_RESOLVED'
+        : input.status === 'REJECTED'
+          ? 'CASE_REJECTED'
+          : input.status === 'REOPENED'
+            ? 'CASE_REOPENED'
+            : input.status === 'ESCALATED'
+              ? 'CASE_ESCALATED'
+              : 'CASE_STATUS_CHANGED';
+
     const result = await this.repo.transitionStatusWithEvent({
       reportId: report.id,
       actorUserId: staff.userId,
@@ -240,7 +271,7 @@ export class CasesService {
       note: trimmedNote,
       isPublic: input.isPublic,
       resolutionSummary: input.status === 'RESOLVED' ? trimmedNote : undefined,
-      auditAction: 'CASE_STATUS_CHANGED',
+      auditAction,
       auditMetadata: {
         fromStatus: report.status,
         toStatus: input.status,
@@ -374,5 +405,75 @@ export class CasesService {
     });
 
     return toCaseEventDTO(event);
+  }
+
+  /**
+   * Authorizes short-lived evidence access without ever returning raw storage keys.
+   * Blocks REJECTED (restricted/unsafe) evidence for ordinary department reviewers.
+   */
+  async requestEvidenceAccess(
+    staff: StaffContext,
+    reportId: string,
+    input: EvidenceAccessRequestInput,
+  ): Promise<{ evidenceId: string; url: string; expiresAt: string }> {
+    const report = await this.repo.findReportById(reportId);
+    if (!report) {
+      throw new AppError(404, 'REPORT_NOT_FOUND', 'Case not found.');
+    }
+
+    const canModerate = staffHasPermission(staff, 'moderation:review');
+    if (!canModerate && !staffCanAccessDepartment(staff, report.assignedDepartmentId)) {
+      throw new AppError(
+        403,
+        'DEPARTMENT_SCOPE_FORBIDDEN',
+        'You are not authorized to access evidence for this case.',
+      );
+    }
+
+    const evidenceList = await this.repo.findEvidenceForReport(report.id);
+    const evidence = evidenceList.find((e) => e.id === input.evidenceId);
+    if (!evidence) {
+      throw new AppError(404, 'EVIDENCE_NOT_FOUND', 'Evidence item not found on this case.');
+    }
+
+    if (evidence.moderationStatus === 'REJECTED' && !canModerate) {
+      throw new AppError(
+        403,
+        'EVIDENCE_RESTRICTED',
+        'This evidence item has been restricted by moderation and cannot be viewed.',
+      );
+    }
+
+    await this.auditService?.record({
+      actorUserId: staff.userId,
+      action: 'EVIDENCE_ACCESS_REQUESTED',
+      resourceType: 'EVIDENCE',
+      resourceId: evidence.id,
+      reason: input.reason,
+      metadata: {
+        reportId: report.id,
+        moderationStatus: evidence.moderationStatus,
+      },
+    });
+
+    if (!this.evidenceStorage) {
+      throw new AppError(
+        503,
+        'STORAGE_NOT_CONFIGURED',
+        'Private evidence storage adapter is not configured yet.',
+      );
+    }
+
+    const signed = await this.evidenceStorage.createSignedReadUrl({
+      evidenceId: evidence.id,
+      reportId: report.id,
+      ttlSeconds: 300,
+    });
+
+    return {
+      evidenceId: evidence.id,
+      url: signed.url,
+      expiresAt: signed.expiresAt,
+    };
   }
 }

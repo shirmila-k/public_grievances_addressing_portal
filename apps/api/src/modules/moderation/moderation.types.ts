@@ -1,9 +1,21 @@
 import type { ModerationStatus, ReportStatus } from '../../contracts/enums.js';
 
+export type ModerationReasonCategory =
+  | 'SPAM'
+  | 'THREAT'
+  | 'HARASSMENT'
+  | 'PII_EXPOSURE'
+  | 'UNSAFE_EVIDENCE'
+  | 'MALICIOUS_UPLOAD'
+  | 'UNSUPPORTED_ACCUSATION'
+  | 'OTHER';
+
 export interface ModerationQueueReportItem {
   id: string;
   publicReference: string;
   title: string;
+  description: string;
+  categoryName: string;
   status: ReportStatus;
   isFlagged: boolean;
   moderationStatus: ModerationStatus;
@@ -27,6 +39,8 @@ export interface ModerationQueueDTO {
     id: string;
     publicReference: string;
     title: string;
+    description: string;
+    categoryName: string;
     status: ReportStatus;
     isFlagged: boolean;
     moderationStatus: ModerationStatus;

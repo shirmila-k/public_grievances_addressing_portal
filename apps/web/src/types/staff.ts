@@ -39,6 +39,8 @@ export interface StaffDepartment {
   name: string;
   jurisdictionCode: string;
   isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface StaffCategory {
@@ -47,6 +49,95 @@ export interface StaffCategory {
   name: string;
   description: string;
   isActive: boolean;
+}
+
+export interface AdminRoutingRule {
+  id: string;
+  categoryId: string;
+  categoryCode: string | null;
+  categoryName: string | null;
+  departmentId: string;
+  departmentName: string | null;
+  jurisdictionCode: string | null;
+  priorityOverride: Priority | null;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RoutingSuggestion {
+  matched: boolean;
+  fallbackToTriage: boolean;
+  ruleId: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  jurisdictionCode: string | null;
+  priorityOverride: Priority | null;
+}
+
+export interface AdminStaffRoleRecord {
+  id: string;
+  userId: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  role: StaffRole;
+  createdAt: string;
+}
+
+export type ModerationReasonCategory =
+  | 'SPAM'
+  | 'THREAT'
+  | 'HARASSMENT'
+  | 'PII_EXPOSURE'
+  | 'UNSAFE_EVIDENCE'
+  | 'MALICIOUS_UPLOAD'
+  | 'UNSUPPORTED_ACCUSATION'
+  | 'OTHER';
+
+export interface ModerationQueueReport {
+  id: string;
+  publicReference: string;
+  title: string;
+  description: string;
+  categoryName: string;
+  status: ReportStatus;
+  isFlagged: boolean;
+  moderationStatus: ModerationStatus;
+  moderationReason: string | null;
+  createdAt: string;
+}
+
+export interface ModerationQueueEvidence {
+  id: string;
+  reportId: string;
+  originalFilename: string;
+  mimeType: string;
+  sizeBytes: number;
+  moderationStatus: ModerationStatus;
+  moderationReason: string | null;
+  uploadedAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorUserId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AuditLogListParams {
+  page?: number;
+  limit?: number;
+  action?: string;
+  resourceType?: string;
+  actorUserId?: string;
+  from?: string;
+  to?: string;
 }
 
 export interface StaffReportSummary {

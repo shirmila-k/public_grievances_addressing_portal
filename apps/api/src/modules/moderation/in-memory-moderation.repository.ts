@@ -6,6 +6,7 @@ import type { ModerationRepository } from './moderation.repository.js';
 import type {
   ModerationQueueEvidenceItem,
   ModerationQueueReportItem,
+  ModerationReasonCategory,
 } from './moderation.types.js';
 
 export class InMemoryModerationRepository implements ModerationRepository {
@@ -32,6 +33,8 @@ export class InMemoryModerationRepository implements ModerationRepository {
         id: r.id,
         publicReference: r.publicReference,
         title: r.title,
+        description: r.description,
+        categoryName: r.categoryName,
         status: r.status,
         isFlagged: r.isFlagged,
         moderationStatus: r.moderationStatus,
@@ -62,6 +65,8 @@ export class InMemoryModerationRepository implements ModerationRepository {
       id: r.id,
       publicReference: r.publicReference,
       title: r.title,
+      description: r.description,
+      categoryName: r.categoryName,
       status: r.status,
       isFlagged: r.isFlagged,
       moderationStatus: r.moderationStatus,
@@ -90,6 +95,7 @@ export class InMemoryModerationRepository implements ModerationRepository {
     actorUserId: string;
     isFlagged: boolean;
     moderationStatus: ModerationStatus;
+    reasonCategory?: ModerationReasonCategory;
     reason: string;
   }): Promise<ModerationQueueReportItem> {
     const r = this.casesRepo.reports.find((item) => item.id === params.reportId);
@@ -113,7 +119,9 @@ export class InMemoryModerationRepository implements ModerationRepository {
       fromStatus: null,
       toStatus: null,
       isPublic: false,
-      note: params.reason,
+      note: params.reasonCategory
+        ? `[${params.reasonCategory}] ${params.reason}`
+        : params.reason,
       createdAt: new Date(),
     });
 
@@ -126,6 +134,7 @@ export class InMemoryModerationRepository implements ModerationRepository {
       metadata: {
         isFlagged: params.isFlagged,
         moderationStatus: params.moderationStatus,
+        ...(params.reasonCategory ? { reasonCategory: params.reasonCategory } : {}),
       },
     });
 
@@ -137,6 +146,7 @@ export class InMemoryModerationRepository implements ModerationRepository {
     reportId: string;
     actorUserId: string;
     moderationStatus: 'APPROVED' | 'REJECTED';
+    reasonCategory?: ModerationReasonCategory;
     reason: string;
   }): Promise<ModerationQueueEvidenceItem> {
     const e = this.casesRepo.evidence.find((item) => item.id === params.evidenceId);
@@ -152,7 +162,9 @@ export class InMemoryModerationRepository implements ModerationRepository {
       fromStatus: null,
       toStatus: null,
       isPublic: false,
-      note: params.reason,
+      note: params.reasonCategory
+        ? `[${params.reasonCategory}] ${params.reason}`
+        : params.reason,
       createdAt: new Date(),
     });
 
@@ -165,6 +177,7 @@ export class InMemoryModerationRepository implements ModerationRepository {
       metadata: {
         reportId: params.reportId,
         moderationStatus: params.moderationStatus,
+        ...(params.reasonCategory ? { reasonCategory: params.reasonCategory } : {}),
       },
     });
 

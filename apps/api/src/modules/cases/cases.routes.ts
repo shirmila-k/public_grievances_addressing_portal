@@ -7,6 +7,7 @@ import {
   addCaseNoteSchema,
   assignCaseSchema,
   eligibleReviewersQuerySchema,
+  evidenceAccessRequestSchema,
   staffReportsQuerySchema,
   updateCaseStatusSchema,
 } from './cases.schema.js';
@@ -71,6 +72,16 @@ export function createCasesRouter(service: CasesService): Router {
     validateBody(addCaseNoteSchema),
     (req, res, next) => {
       controller.addNote(req, res).catch(next);
+    },
+  );
+
+  router.post(
+    '/:id/evidence-access',
+    verifyCsrf,
+    validateParams(idParamSchema),
+    validateBody(evidenceAccessRequestSchema),
+    (req, res, next) => {
+      controller.requestEvidenceAccess(req, res).catch(next);
     },
   );
 

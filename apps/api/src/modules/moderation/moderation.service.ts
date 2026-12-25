@@ -40,6 +40,7 @@ export class ModerationService {
       actorUserId,
       isFlagged: input.isFlagged ?? input.moderationStatus === 'PENDING',
       moderationStatus: input.moderationStatus,
+      reasonCategory: input.reasonCategory,
       reason: input.reason,
     });
 
@@ -64,6 +65,7 @@ export class ModerationService {
       reportId: existing.reportId,
       actorUserId,
       moderationStatus: input.moderationStatus,
+      reasonCategory: input.reasonCategory,
       reason: input.reason,
     });
 

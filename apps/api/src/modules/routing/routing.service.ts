@@ -22,18 +22,41 @@ export class RoutingService {
    * Integration helper for Developer A's report intake (`POST /api/v1/reports`):
    * Returns the highest-priority active department routing suggestion without
    * automatically making final enforcement decisions.
+   *
+   * If no active rule matches (or target department is inactive), returns
+   * `fallbackToTriage: true` so the report goes to general triage rather than being rejected.
    */
   async suggestDepartment(categoryId: string, jurisdictionCode?: string) {
+    const categoryOk = await this.repo.categoryExists(categoryId);
+    if (!categoryOk) {
+      throw new AppError(400, 'INVALID_CATEGORY', 'Category does not exist.');
+    }
+
     const rules = await this.repo.findActiveRulesForCategory(categoryId, jurisdictionCode);
     const exactMatch = jurisdictionCode
       ? rules.find((r) => r.jurisdictionCode === jurisdictionCode)
       : undefined;
     const chosen = exactMatch ?? rules[0] ?? null;
-    if (!chosen) return null;
+
+    if (!chosen) {
+      return {
+        matched: false as const,
+        fallbackToTriage: true as const,
+        ruleId: null,
+        departmentId: null,
+        departmentName: null,
+        jurisdictionCode: jurisdictionCode ?? null,
+        priorityOverride: null,
+      };
+    }
+
     return {
+      matched: true as const,
+      fallbackToTriage: false as const,
       ruleId: chosen.id,
       departmentId: chosen.departmentId,
       departmentName: chosen.departmentName ?? null,
+      jurisdictionCode: chosen.jurisdictionCode,
       priorityOverride: chosen.priorityOverride,
     };
   }

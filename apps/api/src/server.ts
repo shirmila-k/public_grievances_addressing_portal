@@ -38,7 +38,7 @@ const routingRepository = new PrismaRoutingRepository(prisma);
 const routingService = new RoutingService(routingRepository, auditService);
 
 const casesRepository = new PrismaCasesRepository(prisma);
-const casesService = new CasesService(casesRepository);
+const casesService = new CasesService(casesRepository, { auditService });
 
 const moderationRepository = new PrismaModerationRepository(prisma);
 const moderationService = new ModerationService(moderationRepository);

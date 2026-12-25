@@ -4,6 +4,7 @@ import type {
   AddCaseNoteInput,
   AssignCaseInput,
   EligibleReviewersQuery,
+  EvidenceAccessRequestInput,
   StaffReportsQuery,
   UpdateCaseStatusInput,
 } from './cases.schema.js';
@@ -49,6 +50,19 @@ export function createCasesController(service: CasesService) {
       const input = req.body as AddCaseNoteInput;
       const event = await service.addNote(req.staff!, String(req.params.id), input);
       res.status(201).json({ data: { event } });
+    },
+
+    async requestEvidenceAccess(
+      req: StaffAuthenticatedRequest,
+      res: Response,
+    ): Promise<void> {
+      const input = req.body as EvidenceAccessRequestInput;
+      const access = await service.requestEvidenceAccess(
+        req.staff!,
+        String(req.params.id),
+        input,
+      );
+      res.status(200).json({ data: { access } });
     },
   };
 }

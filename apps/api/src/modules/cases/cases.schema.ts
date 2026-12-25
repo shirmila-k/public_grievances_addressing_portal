@@ -42,8 +42,14 @@ export const addCaseNoteSchema = z.object({
   isPublic: z.boolean().optional().default(false),
 });
 
+export const evidenceAccessRequestSchema = z.object({
+  evidenceId: uuidSchema,
+  reason: z.string().trim().min(5, 'Provide a reason for accessing evidence.').max(500),
+});
+
 export type EligibleReviewersQuery = z.infer<typeof eligibleReviewersQuerySchema>;
 export type StaffReportsQuery = z.infer<typeof staffReportsQuerySchema>;
 export type UpdateCaseStatusInput = z.infer<typeof updateCaseStatusSchema>;
 export type AssignCaseInput = z.infer<typeof assignCaseSchema>;
 export type AddCaseNoteInput = z.infer<typeof addCaseNoteSchema>;
+export type EvidenceAccessRequestInput = z.infer<typeof evidenceAccessRequestSchema>;

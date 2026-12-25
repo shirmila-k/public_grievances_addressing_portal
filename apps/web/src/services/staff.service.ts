@@ -1,5 +1,13 @@
-import type { ReportStatus } from '@/types/common';
+import type { ModerationStatus, Priority, ReportStatus } from '@/types/common';
 import type {
+  AdminRoutingRule,
+  AdminStaffRoleRecord,
+  AuditLogEntry,
+  AuditLogListParams,
+  ModerationQueueEvidence,
+  ModerationQueueReport,
+  ModerationReasonCategory,
+  RoutingSuggestion,
   StaffCaseEvent,
   StaffCategory,
   StaffDashboardSummary,
@@ -10,6 +18,7 @@ import type {
   StaffReportDetail,
   StaffReportListParams,
   StaffReportSummary,
+  StaffRole,
 } from '@/types/staff';
 import { apiClient } from './api';
 
@@ -105,5 +114,189 @@ export const staffService = {
       payload,
     );
     return res.data.data.event;
+  },
+
+  // Admin: Departments, Categories & Role Assignments
+  async listAdminDepartments(): Promise<StaffDepartment[]> {
+    const res = await apiClient.get<{ data: { departments: StaffDepartment[] } }>(
+      '/admin/departments',
+    );
+    return res.data.data.departments;
+  },
+
+  async createDepartment(payload: {
+    name: string;
+    jurisdictionCode: string;
+    isActive?: boolean;
+  }): Promise<StaffDepartment> {
+    const res = await apiClient.post<{ data: { department: StaffDepartment } }>(
+      '/admin/departments',
+      payload,
+    );
+    return res.data.data.department;
+  },
+
+  async updateDepartment(
+    id: string,
+    payload: Partial<{ name: string; jurisdictionCode: string; isActive: boolean }>,
+  ): Promise<StaffDepartment> {
+    const res = await apiClient.patch<{ data: { department: StaffDepartment } }>(
+      `/admin/departments/${encodeURIComponent(id)}`,
+      payload,
+    );
+    return res.data.data.department;
+  },
+
+  async listAdminCategories(): Promise<StaffCategory[]> {
+    const res = await apiClient.get<{ data: { categories: StaffCategory[] } }>(
+      '/admin/categories',
+    );
+    return res.data.data.categories;
+  },
+
+  async listStaffRoles(): Promise<AdminStaffRoleRecord[]> {
+    const res = await apiClient.get<{ data: { roleAssignments: AdminStaffRoleRecord[] } }>(
+      '/admin/staff-roles',
+    );
+    return res.data.data.roleAssignments;
+  },
+
+  async assignStaffRole(payload: {
+    userId: string;
+    departmentId: string | null;
+    role: StaffRole;
+    reason: string;
+  }): Promise<AdminStaffRoleRecord> {
+    const res = await apiClient.post<{ data: { roleAssignment: AdminStaffRoleRecord } }>(
+      '/admin/staff-roles',
+      payload,
+    );
+    return res.data.data.roleAssignment;
+  },
+
+  async revokeStaffRole(id: string, reason: string): Promise<void> {
+    await apiClient.delete(`/admin/staff-roles/${encodeURIComponent(id)}`, {
+      data: { reason },
+    });
+  },
+
+  // Admin: Routing Rules
+  async listRoutingRules(): Promise<AdminRoutingRule[]> {
+    const res = await apiClient.get<{ data: { routingRules: AdminRoutingRule[] } }>(
+      '/admin/routing-rules',
+    );
+    return res.data.data.routingRules;
+  },
+
+  async createRoutingRule(payload: {
+    categoryId: string;
+    departmentId: string;
+    jurisdictionCode?: string | null;
+    priorityOverride?: Priority | null;
+    sortOrder?: number;
+    isActive?: boolean;
+  }): Promise<AdminRoutingRule> {
+    const res = await apiClient.post<{ data: { routingRule: AdminRoutingRule } }>(
+      '/admin/routing-rules',
+      payload,
+    );
+    return res.data.data.routingRule;
+  },
+
+  async updateRoutingRule(
+    id: string,
+    payload: Partial<{
+      departmentId: string;
+      jurisdictionCode: string | null;
+      priorityOverride: Priority | null;
+      sortOrder: number;
+      isActive: boolean;
+    }>,
+  ): Promise<AdminRoutingRule> {
+    const res = await apiClient.patch<{ data: { routingRule: AdminRoutingRule } }>(
+      `/admin/routing-rules/${encodeURIComponent(id)}`,
+      payload,
+    );
+    return res.data.data.routingRule;
+  },
+
+  async suggestRouting(
+    categoryId: string,
+    jurisdictionCode?: string,
+  ): Promise<RoutingSuggestion> {
+    const res = await apiClient.get<{ data: { suggestion: RoutingSuggestion } }>(
+      '/admin/routing-rules/suggest',
+      {
+        params: {
+          categoryId,
+          ...(jurisdictionCode?.trim()
+            ? { jurisdictionCode: jurisdictionCode.trim().toUpperCase() }
+            : {}),
+        },
+      },
+    );
+    return res.data.data.suggestion;
+  },
+
+  // Moderation
+  async getModerationQueue(): Promise<{
+    reports: ModerationQueueReport[];
+    evidence: ModerationQueueEvidence[];
+  }> {
+    const res = await apiClient.get<{
+      data: { reports: ModerationQueueReport[]; evidence: ModerationQueueEvidence[] };
+    }>('/moderation/queue');
+    return res.data.data;
+  },
+
+  async moderateReport(
+    reportId: string,
+    payload: {
+      isFlagged?: boolean;
+      moderationStatus: ModerationStatus;
+      reasonCategory?: ModerationReasonCategory;
+      reason: string;
+    },
+  ): Promise<ModerationQueueReport> {
+    const res = await apiClient.patch<{ data: { report: ModerationQueueReport } }>(
+      `/moderation/reports/${encodeURIComponent(reportId)}`,
+      payload,
+    );
+    return res.data.data.report;
+  },
+
+  async moderateEvidence(
+    evidenceId: string,
+    payload: {
+      moderationStatus: 'APPROVED' | 'REJECTED';
+      reasonCategory?: ModerationReasonCategory;
+      reason: string;
+    },
+  ): Promise<ModerationQueueEvidence> {
+    const res = await apiClient.patch<{ data: { evidence: ModerationQueueEvidence } }>(
+      `/moderation/evidence/${encodeURIComponent(evidenceId)}`,
+      payload,
+    );
+    return res.data.data.evidence;
+  },
+
+  // Audit Logs
+  async listAuditLogs(
+    params: AuditLogListParams,
+  ): Promise<{ items: AuditLogEntry[]; pagination: StaffPagination }> {
+    const query: Record<string, string | number> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 20,
+    };
+    if (params.action?.trim()) query.action = params.action.trim();
+    if (params.resourceType?.trim()) query.resourceType = params.resourceType.trim();
+    if (params.actorUserId?.trim()) query.actorUserId = params.actorUserId.trim();
+    if (params.from) query.from = new Date(`${params.from}T00:00:00.000Z`).toISOString();
+    if (params.to) query.to = new Date(`${params.to}T23:59:59.999Z`).toISOString();
+
+    const res = await apiClient.get<{
+      data: { items: AuditLogEntry[]; pagination: StaffPagination };
+    }>('/admin/audit-logs', { params: query });
+    return res.data.data;
   },
 };

@@ -17,8 +17,12 @@ import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
 import { MyComplaintsPage } from '@/pages/complaints/MyComplaintsPage';
 import { ReportIssuePage } from '@/pages/complaints/ReportIssuePage';
 import { TrackComplaintPage } from '@/pages/complaints/TrackComplaintPage';
+import { AuditLogsPage } from '@/pages/staff/AuditLogsPage';
 import { CaseDetailPage } from '@/pages/staff/CaseDetailPage';
 import { CaseQueuePage } from '@/pages/staff/CaseQueuePage';
+import { DepartmentsPage } from '@/pages/staff/DepartmentsPage';
+import { ModerationQueuePage } from '@/pages/staff/ModerationQueuePage';
+import { RoutingRulesPage } from '@/pages/staff/RoutingRulesPage';
 import { StaffDashboardPage } from '@/pages/staff/StaffDashboardPage';
 import { StaffLoginPage } from '@/pages/staff/StaffLoginPage';
 import { StaffSectionPlaceholderPage } from '@/pages/staff/StaffSectionPlaceholderPage';
@@ -82,51 +86,20 @@ export function App() {
                 </Route>
 
                 <Route element={<StaffProtectedRoute allowedRoles={['MODERATOR', 'ADMIN']} />}>
-                  <Route
-                    path={STAFF_ROUTES.moderation}
-                    element={
-                      <StaffSectionPlaceholderPage
-                        title="Moderation Queue"
-                        description="Review flagged reports and pending evidence submissions."
-                      />
-                    }
-                  />
+                  <Route path={STAFF_ROUTES.moderation} element={<ModerationQueuePage />} />
                 </Route>
 
                 <Route element={<StaffProtectedRoute requireGlobalAdmin />}>
-                  <Route
-                    path={STAFF_ROUTES.departments}
-                    element={
-                      <StaffSectionPlaceholderPage
-                        title="Departments & Categories"
-                        description="Manage active departments, civic categories, and staff role assignments."
-                      />
-                    }
-                  />
-                  <Route
-                    path={STAFF_ROUTES.routingRules}
-                    element={
-                      <StaffSectionPlaceholderPage
-                        title="Routing Rules"
-                        description="Configure category-to-department routing suggestions."
-                      />
-                    }
-                  />
-                  <Route
-                    path={STAFF_ROUTES.audit}
-                    element={
-                      <StaffSectionPlaceholderPage
-                        title="Audit Logs"
-                        description="Inspect append-only records for privileged and workflow actions."
-                      />
-                    }
-                  />
+                  <Route path={STAFF_ROUTES.departments} element={<DepartmentsPage />} />
+                  <Route path={STAFF_ROUTES.routingRules} element={<RoutingRulesPage />} />
+                  <Route path={STAFF_ROUTES.audit} element={<AuditLogsPage />} />
                   <Route
                     path={STAFF_ROUTES.analytics}
                     element={
                       <StaffSectionPlaceholderPage
                         title="Operational Analytics"
                         description="View aggregate volume, aging, and resolution metrics without reporter PII."
+                        phaseLabel="Phase 5"
                       />
                     }
                   />

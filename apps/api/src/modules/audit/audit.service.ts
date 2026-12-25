@@ -29,7 +29,7 @@ export class AuditService {
 
   async listLogs(query: AuditLogQuery): Promise<{
     items: AuditLogDTO[];
-    pagination: { page: number; limit: number; total: number };
+    pagination: { page: number; limit: number; total: number; totalPages: number };
   }> {
     const { items, total } = await this.repo.list({
       action: query.action,
@@ -48,6 +48,7 @@ export class AuditService {
         page: query.page,
         limit: query.limit,
         total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
       },
     };
   }

@@ -38,5 +38,18 @@ export const updateRoutingRuleSchema = z
     message: 'Provide at least one field to update.',
   });
 
+export const suggestRoutingQuerySchema = z.object({
+  categoryId: uuidSchema,
+  jurisdictionCode: z
+    .string()
+    .trim()
+    .min(2)
+    .max(60)
+    .regex(/^[A-Z0-9_-]+$/i)
+    .transform((v) => v.toUpperCase())
+    .optional(),
+});
+
+export type SuggestRoutingQuery = z.infer<typeof suggestRoutingQuerySchema>;
 export type CreateRoutingRuleInput = z.infer<typeof createRoutingRuleSchema>;
 export type UpdateRoutingRuleInput = z.infer<typeof updateRoutingRuleSchema>;
