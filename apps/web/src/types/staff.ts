@@ -140,6 +140,49 @@ export interface AuditLogListParams {
   to?: string;
 }
 
+export interface AnalyticsBucketItem {
+  key: string;
+  label: string;
+  count: number | null;
+  suppressed: boolean;
+}
+
+export interface AdminAnalyticsSummary {
+  totalReports: number;
+  flaggedReports: number;
+  privacyThreshold: number;
+  kpis: {
+    pendingCases: number;
+    assignedCases: number;
+    inProgressCases: number;
+    resolvedCases: number;
+    rejectedCases: number;
+    reopenedCases: number;
+  };
+  byStatus: Partial<Record<ReportStatus, number>>;
+  byPriority: Partial<Record<Priority, number>>;
+  byDepartment: Array<{
+    departmentId: string | null;
+    departmentName: string;
+    count: number | null;
+    suppressed: boolean;
+  }>;
+  byCategory: Array<{
+    categoryCode: string;
+    categoryName: string;
+    count: number | null;
+    suppressed: boolean;
+  }>;
+  caseAgeing: AnalyticsBucketItem[];
+  medianHoursToFirstReview: number | null;
+  medianHoursToAssignment: number | null;
+  resolutionTrend: Array<{
+    date: string;
+    resolvedCount: number;
+  }>;
+  generatedAt: string;
+}
+
 export interface StaffReportSummary {
   id: string;
   publicReference: string;

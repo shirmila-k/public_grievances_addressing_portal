@@ -17,6 +17,7 @@ import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
 import { MyComplaintsPage } from '@/pages/complaints/MyComplaintsPage';
 import { ReportIssuePage } from '@/pages/complaints/ReportIssuePage';
 import { TrackComplaintPage } from '@/pages/complaints/TrackComplaintPage';
+import { AnalyticsPage } from '@/pages/staff/AnalyticsPage';
 import { AuditLogsPage } from '@/pages/staff/AuditLogsPage';
 import { CaseDetailPage } from '@/pages/staff/CaseDetailPage';
 import { CaseQueuePage } from '@/pages/staff/CaseQueuePage';
@@ -25,7 +26,6 @@ import { ModerationQueuePage } from '@/pages/staff/ModerationQueuePage';
 import { RoutingRulesPage } from '@/pages/staff/RoutingRulesPage';
 import { StaffDashboardPage } from '@/pages/staff/StaffDashboardPage';
 import { StaffLoginPage } from '@/pages/staff/StaffLoginPage';
-import { StaffSectionPlaceholderPage } from '@/pages/staff/StaffSectionPlaceholderPage';
 import { STAFF_ROUTES } from '@/types/staff';
 import { ROUTES } from '@/utils';
 
@@ -93,16 +93,7 @@ export function App() {
                   <Route path={STAFF_ROUTES.departments} element={<DepartmentsPage />} />
                   <Route path={STAFF_ROUTES.routingRules} element={<RoutingRulesPage />} />
                   <Route path={STAFF_ROUTES.audit} element={<AuditLogsPage />} />
-                  <Route
-                    path={STAFF_ROUTES.analytics}
-                    element={
-                      <StaffSectionPlaceholderPage
-                        title="Operational Analytics"
-                        description="View aggregate volume, aging, and resolution metrics without reporter PII."
-                        phaseLabel="Phase 5"
-                      />
-                    }
-                  />
+                  <Route path={STAFF_ROUTES.analytics} element={<AnalyticsPage />} />
                 </Route>
               </Route>
             </Route>
