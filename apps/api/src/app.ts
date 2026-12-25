@@ -12,6 +12,8 @@ import {
 } from './modules/citizen/dashboard.repository.js';
 import { createCitizenRouter } from './modules/citizen/dashboard.routes.js';
 import { CitizenDashboardService } from './modules/citizen/dashboard.service.js';
+import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
+import type { NotificationsService } from './modules/notifications/notifications.service.js';
 import {
   createEvidenceAccessRouter,
   createReportsRouter,
@@ -25,6 +27,7 @@ export interface AppDependencies {
   dashboardService?: CitizenDashboardService;
   reportsService?: ReportsService;
   trackingService?: TrackingService;
+  notificationsService?: NotificationsService;
 }
 
 export function createApp({
@@ -32,6 +35,7 @@ export function createApp({
   dashboardService,
   reportsService,
   trackingService,
+  notificationsService,
 }: AppDependencies): Express {
   const app = express();
 
@@ -80,6 +84,14 @@ export function createApp({
   // Complaint Tracking (authenticated owner tracking + hashed-token public lookup)
   if (trackingService) {
     app.use('/api/v1/tracking', createTrackingRouter(authService, trackingService));
+  }
+
+  // Citizen In-App Notifications (strictly owner-scoped)
+  if (notificationsService) {
+    app.use(
+      '/api/v1/notifications',
+      createNotificationsRouter(authService, notificationsService),
+    );
   }
 
   // Error handling

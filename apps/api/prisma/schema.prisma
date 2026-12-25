@@ -31,6 +31,7 @@ model User {
   sessions            AuthSession[]
   passwordResetTokens PasswordResetToken[]
   reports             Report[]
+  notifications       Notification[]
 
   @@map("users")
 }
@@ -185,4 +186,22 @@ model TrackingCredential {
 
   @@index([reportId])
   @@map("tracking_credentials")
+}
+
+model Notification {
+  id              String    @id @default(uuid()) @db.Uuid
+  recipientUserId String    @map("recipient_user_id") @db.Uuid
+  reportReference String    @map("report_reference") @db.VarChar(20)
+  eventType       String    @map("event_type") @db.VarChar(40)
+  title           String    @db.VarChar(140)
+  message         String    @db.VarChar(600)
+  isRead          Boolean   @default(false) @map("is_read")
+  readAt          DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recipient User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, createdAt])
+  @@index([recipientUserId, isRead])
+  @@map("notifications")
 }

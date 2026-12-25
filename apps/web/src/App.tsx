@@ -1,7 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { GuestOnlyRoute, ProtectedRoute } from '@/components/auth';
 import { DashboardLayout, MainLayout } from '@/components/layout';
-import { AuthProvider } from '@/contexts';
+import { AuthProvider, NotificationProvider } from '@/contexts';
 import { HomePage } from '@/pages/HomePage';
 import { PrivacyPage } from '@/pages/PrivacyPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -20,7 +20,8 @@ import { ROUTES } from '@/utils';
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <NotificationProvider>
+        <BrowserRouter>
         <Routes>
           {/* Public shell routes */}
           <Route element={<MainLayout />}>
@@ -58,6 +59,7 @@ export function App() {
           </Route>
         </Routes>
       </BrowserRouter>
+      </NotificationProvider>
     </AuthProvider>
   );
 }

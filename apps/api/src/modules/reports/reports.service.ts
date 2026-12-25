@@ -9,6 +9,8 @@ import {
   createSignedEvidenceToken,
   verifySignedEvidenceToken,
 } from '../../lib/storage.js';
+import { logger } from '../../lib/logger.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { AuditRepository } from '../privacy/privacy.service.js';
 import type { TrackingService } from '../tracking/tracking.service.js';
 import type {
@@ -57,17 +59,20 @@ export class ReportsService {
   private readonly storage: PrivateStorage;
   private readonly auditRepo?: AuditRepository;
   private readonly trackingService?: TrackingService;
+  private readonly notificationsService?: NotificationsService;
 
   constructor(
     repo: ReportsRepository,
     storage: PrivateStorage,
     auditRepo?: AuditRepository,
     trackingService?: TrackingService,
+    notificationsService?: NotificationsService,
   ) {
     this.repo = repo;
     this.storage = storage;
     this.auditRepo = auditRepo;
     this.trackingService = trackingService;
+    this.notificationsService = notificationsService;
   }
 
   async createReport(params: {
@@ -126,6 +131,19 @@ export class ReportsService {
       const issuedToken = this.trackingService
         ? await this.trackingService.issueTrackingTokenForReport(created.id)
         : undefined;
+
+      // Non-blocking notification emission (NFR-024: report must never be lost if notification fails)
+      if (this.notificationsService) {
+        await this.notificationsService
+          .createNotificationForEvent({
+            recipientUserId: params.reporterUserId,
+            reportReference: created.publicReference,
+            eventType: 'COMPLAINT_SUBMITTED',
+          })
+          .catch(() => {
+            logger.warn('Failed to create submission notification');
+          });
+      }
 
       return {
         publicReference: created.publicReference,

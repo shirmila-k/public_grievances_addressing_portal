@@ -6,6 +6,8 @@ import { prisma } from './lib/prisma.js';
 import { LocalPrivateStorage } from './lib/storage.js';
 import { PrismaAuthRepository } from './modules/auth/auth.repository.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { PrismaNotificationsRepository } from './modules/notifications/notifications.repository.js';
+import { NotificationsService } from './modules/notifications/notifications.service.js';
 import { PrismaAuditRepository } from './modules/privacy/audit.repository.js';
 import { PrismaReportsRepository } from './modules/reports/reports.repository.js';
 import { ReportsService } from './modules/reports/reports.service.js';
@@ -27,14 +29,22 @@ const privateStorage = new LocalPrivateStorage(env.PRIVATE_STORAGE_DIR);
 const reportsRepository = new PrismaReportsRepository(prisma);
 const trackingRepository = new PrismaTrackingRepository(prisma);
 const trackingService = new TrackingService(reportsRepository, trackingRepository);
+const notificationsRepository = new PrismaNotificationsRepository(prisma);
+const notificationsService = new NotificationsService(notificationsRepository);
 const reportsService = new ReportsService(
   reportsRepository,
   privateStorage,
   auditRepository,
   trackingService,
+  notificationsService,
 );
 
-const app = createApp({ authService, reportsService, trackingService });
+const app = createApp({
+  authService,
+  reportsService,
+  trackingService,
+  notificationsService,
+});
 
 const server = app.listen(env.PORT, () => {
   logger.info(`CivicSignal API listening on http://localhost:${env.PORT}`);

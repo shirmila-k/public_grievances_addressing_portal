@@ -4,6 +4,7 @@ import { LogOut, Menu, ShieldCheck, UserCircle2, X } from 'lucide-react';
 import { useAuth, useDisclosure } from '@/hooks';
 import { APP_NAME, ROUTES, cn } from '@/utils';
 import { Button } from '@/components/common';
+import { NotificationBell } from './NotificationBell';
 
 export interface NavbarProps {
   /** Shows a mobile drawer toggle button for the dashboard sidebar. */
@@ -101,8 +102,10 @@ export function Navbar({
           ))}
         </nav>
 
-        {/* Right: auth entry links or signed-in user controls */}
+        {/* Right: notification bell + auth entry links or signed-in user controls */}
         <div className="flex items-center gap-2">
+          {isAuthenticated && <NotificationBell />}
+
           <div className="hidden items-center gap-2 sm:flex">
             {isAuthenticated && user ? (
               <>
