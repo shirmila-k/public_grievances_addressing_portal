@@ -21,4 +21,16 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          forms: ['react-hook-form', '@hookform/resolvers', 'zod'],
+          maps: ['leaflet'],
+          icons: ['lucide-react'],
+        },
+      },
+    },
+  },
 });

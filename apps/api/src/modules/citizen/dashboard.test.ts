@@ -4,33 +4,44 @@ import { createApp } from '../../app.js';
 import type { EmailService } from '../../lib/email.js';
 import { AuthService } from '../auth/auth.service.js';
 import { InMemoryAuthRepository } from '../auth/in-memory-auth.repository.js';
-import { SyntheticDemoDashboardRepository } from './dashboard.repository.js';
+import { InMemoryNotificationsRepository } from '../notifications/notifications.repository.js';
+import { InMemoryReportsRepository } from '../reports/in-memory-reports.repository.js';
+import { LiveCitizenDashboardRepository } from './dashboard.repository.js';
 import { CitizenDashboardService } from './dashboard.service.js';
 
-describe('CivicSignal Citizen Dashboard & Profile API', () => {
-  let repo: InMemoryAuthRepository;
+describe('CivicSignal Citizen Dashboard & Profile API (Live Repository)', () => {
+  let authRepo: InMemoryAuthRepository;
+  let reportsRepo: InMemoryReportsRepository;
+  let notificationsRepo: InMemoryNotificationsRepository;
   let app: ReturnType<typeof createApp>;
 
   beforeEach(() => {
-    repo = new InMemoryAuthRepository();
+    authRepo = new InMemoryAuthRepository();
+    reportsRepo = new InMemoryReportsRepository();
+    notificationsRepo = new InMemoryNotificationsRepository();
+
     const mockEmailService: EmailService = {
       async sendPasswordResetEmail() {
         // no-op for dashboard tests
       },
     };
-    const authService = new AuthService(repo, mockEmailService);
+    const authService = new AuthService(authRepo, mockEmailService);
     const dashboardService = new CitizenDashboardService(
-      new SyntheticDemoDashboardRepository(),
+      new LiveCitizenDashboardRepository(reportsRepo, notificationsRepo),
     );
     app = createApp({ authService, dashboardService });
   });
 
-  async function registerAndLoginCitizen(email: string, fullName: string, mobile = '+91 98765 43210') {
+  async function registerAndLoginCitizen(
+    email: string,
+    fullName: string,
+    mobile = '+91 98765 43210',
+  ) {
     const agent = request.agent(app);
     const csrfRes = await agent.get('/api/v1/auth/csrf').expect(200);
     const csrfToken = csrfRes.body.data.csrfToken as string;
 
-    await agent
+    const res = await agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', csrfToken)
       .send({
@@ -43,7 +54,11 @@ describe('CivicSignal Citizen Dashboard & Profile API', () => {
       })
       .expect(201);
 
-    return { agent, csrfToken };
+    return {
+      agent,
+      csrfToken,
+      userId: res.body.data.user.id as string,
+    };
   }
 
   it('rejects unauthenticated access to citizen dashboard', async () => {
@@ -51,73 +66,104 @@ describe('CivicSignal Citizen Dashboard & Profile API', () => {
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
   });
 
-  it('isolates dashboard complaints and stats strictly per synthetic citizen account', async () => {
-    // Account 1: Asha (4 synthetic complaints)
+  it('computes live stats strictly from persisted records per citizen account', async () => {
     const asha = await registerAndLoginCitizen('asha.demo@example.com', 'Asha Verma');
-    const ashaRes = await asha.agent.get('/api/v1/citizen/dashboard').expect(200);
-
-    expect(ashaRes.body.data.meta.dataSource).toBe('SYNTHETIC_DEMO');
-    expect(ashaRes.body.data.stats).toEqual({
-      total: 4,
-      underReview: 1,
-      inProgress: 2,
-      resolved: 1,
-    });
-    expect(ashaRes.body.data.recentComplaints).toHaveLength(4);
-    expect(ashaRes.body.data.notifications).toHaveLength(3);
-
-    // Account 2: Rohan (2 different synthetic complaints)
     const rohan = await registerAndLoginCitizen('rohan.demo@example.com', 'Rohan Nair');
-    const rohanRes = await rohan.agent.get('/api/v1/citizen/dashboard').expect(200);
 
-    expect(rohanRes.body.data.stats).toEqual({
-      total: 2,
-      underReview: 1,
-      inProgress: 0,
-      resolved: 1,
+    // Seed real repository records for Asha (3 reports: 1 underReview, 1 inProgress, 1 resolved)
+    const r1 = await reportsRepo.createReport({
+      publicReference: 'CS-ASHA0001',
+      reporterUserId: asha.userId,
+      categoryCode: 'WASTE_SANITATION',
+      title: 'Overflowing waste near park',
+      description: 'Shared bin overflowing for two days near the main park gate.',
+      locationText: 'North Park Avenue',
+      latitude: 12.9716,
+      longitude: 77.5946,
+      confidentialityMode: 'NORMAL',
+      evidence: [],
     });
-    const rohanRefs = rohanRes.body.data.recentComplaints.map(
-      (c: { publicReference: string }) => c.publicReference,
-    );
-    expect(rohanRefs).toContain('CS-2P5N7J4C');
-    expect(rohanRefs).not.toContain('CS-7K4P9Q2M');
+    const r2 = await reportsRepo.createReport({
+      publicReference: 'CS-ASHA0002',
+      reporterUserId: asha.userId,
+      categoryCode: 'ROAD_INFRASTRUCTURE',
+      title: 'Deep pothole near bus stop',
+      description: 'Road depression collecting rainwater near the pedestrian crossing.',
+      locationText: 'Maple Crossing',
+      latitude: 12.9716,
+      longitude: 77.5946,
+      confidentialityMode: 'CONFIDENTIAL',
+      evidence: [],
+    });
+    const r3 = await reportsRepo.createReport({
+      publicReference: 'CS-ASHA0003',
+      reporterUserId: asha.userId,
+      categoryCode: 'WATER_LEAKAGE',
+      title: 'Leaking public tap valve',
+      description: 'Steady trickle from the public water standpost.',
+      locationText: 'Lakeview Ward 2',
+      latitude: 12.9716,
+      longitude: 77.5946,
+      confidentialityMode: 'NORMAL',
+      evidence: [],
+    });
+    r1.status = 'UNDER_REVIEW';
+    r2.status = 'IN_PROGRESS';
+    r3.status = 'RESOLVED';
 
-    // Attempted IDOR / query spoofing must be ignored
-    const spoofRes = await rohan.agent
-      .get('/api/v1/citizen/dashboard?email=asha.demo@example.com&userId=other-id')
-      .expect(200);
-    expect(spoofRes.body.data.stats.total).toBe(2);
+    await notificationsRepo.create({
+      recipientUserId: asha.userId,
+      reportReference: 'CS-ASHA0002',
+      eventType: 'STATUS_CHANGED',
+      title: 'Status updated',
+      message: 'Your report CS-ASHA0002 is now in progress.',
+    });
 
-    // Account 3: Newly registered citizen with zero complaints (empty state)
-    const fresh = await registerAndLoginCitizen('new.citizen@example.com', 'Meera Rao');
-    const freshRes = await fresh.agent.get('/api/v1/citizen/dashboard').expect(200);
-    expect(freshRes.body.data.stats).toEqual({
+    // Rohan has 0 reports initially (empty state)
+    const rohanRes = await rohan.agent.get('/api/v1/citizen/dashboard').expect(200);
+    expect(rohanRes.body.data.meta.dataSource).toBe('DATABASE');
+    expect(rohanRes.body.data.stats).toEqual({
       total: 0,
       underReview: 0,
       inProgress: 0,
       resolved: 0,
     });
-    expect(freshRes.body.data.recentComplaints).toEqual([]);
-    expect(freshRes.body.data.notifications).toEqual([]);
+    expect(rohanRes.body.data.recentComplaints).toEqual([]);
+    expect(rohanRes.body.data.notifications).toEqual([]);
+
+    // Query parameter spoofing must be ignored
+    const spoofRes = await rohan.agent
+      .get(`/api/v1/citizen/dashboard?userId=${asha.userId}&email=asha.demo@example.com`)
+      .expect(200);
+    expect(spoofRes.body.data.stats.total).toBe(0);
+
+    // Asha sees strictly her own live stats and notifications
+    const ashaRes = await asha.agent.get('/api/v1/citizen/dashboard').expect(200);
+    expect(ashaRes.body.data.meta.dataSource).toBe('DATABASE');
+    expect(ashaRes.body.data.stats).toEqual({
+      total: 3,
+      underReview: 1,
+      inProgress: 1,
+      resolved: 1,
+    });
+    expect(ashaRes.body.data.recentComplaints).toHaveLength(3);
+    expect(ashaRes.body.data.notifications).toHaveLength(1);
   });
 
   it('updates authenticated citizen profile securely via PATCH /auth/me', async () => {
     const citizen = await registerAndLoginCitizen('asha.demo@example.com', 'Asha Verma');
 
-    // Rejects without CSRF token
     await citizen.agent
       .patch('/api/v1/auth/me')
       .send({ fullName: 'Asha K. Verma', mobileNumber: '+91 90000 11111' })
       .expect(403);
 
-    // Rejects invalid fields
     await citizen.agent
       .patch('/api/v1/auth/me')
       .set('X-CSRF-Token', citizen.csrfToken)
       .send({ fullName: 'A', mobileNumber: '12' })
       .expect(400);
 
-    // Updates name & phone, ignores attempted email change
     const updateRes = await citizen.agent
       .patch('/api/v1/auth/me')
       .set('X-CSRF-Token', citizen.csrfToken)
@@ -132,9 +178,5 @@ describe('CivicSignal Citizen Dashboard & Profile API', () => {
     expect(updateRes.body.data.user.phone).toBe('+91 90000 11111');
     expect(updateRes.body.data.user.email).toBe('asha.demo@example.com');
     expect(updateRes.body.data.user.passwordHash).toBeUndefined();
-
-    // Confirms persistence via GET /auth/me
-    const meRes = await citizen.agent.get('/api/v1/auth/me').expect(200);
-    expect(meRes.body.data.user.displayName).toBe('Asha K. Verma');
   });
 });

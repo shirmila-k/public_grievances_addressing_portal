@@ -6,6 +6,8 @@ import { prisma } from './lib/prisma.js';
 import { LocalPrivateStorage } from './lib/storage.js';
 import { PrismaAuthRepository } from './modules/auth/auth.repository.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { LiveCitizenDashboardRepository } from './modules/citizen/dashboard.repository.js';
+import { CitizenDashboardService } from './modules/citizen/dashboard.service.js';
 import { PrismaNotificationsRepository } from './modules/notifications/notifications.repository.js';
 import { NotificationsService } from './modules/notifications/notifications.service.js';
 import { PrismaAuditRepository } from './modules/privacy/audit.repository.js';
@@ -31,6 +33,11 @@ const trackingRepository = new PrismaTrackingRepository(prisma);
 const trackingService = new TrackingService(reportsRepository, trackingRepository);
 const notificationsRepository = new PrismaNotificationsRepository(prisma);
 const notificationsService = new NotificationsService(notificationsRepository);
+const dashboardRepository = new LiveCitizenDashboardRepository(
+  reportsRepository,
+  notificationsRepository,
+);
+const dashboardService = new CitizenDashboardService(dashboardRepository);
 const reportsService = new ReportsService(
   reportsRepository,
   privateStorage,
@@ -41,6 +48,7 @@ const reportsService = new ReportsService(
 
 const app = createApp({
   authService,
+  dashboardService,
   reportsService,
   trackingService,
   notificationsService,

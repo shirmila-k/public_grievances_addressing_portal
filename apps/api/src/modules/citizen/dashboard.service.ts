@@ -58,6 +58,7 @@ export class CitizenDashboardService {
   }): Promise<CitizenDashboardDTO> {
     const raw = await this.repo.getCitizenRecords(params);
 
+    // Keep all complaints for accurate stats, return latest 5 for recent list
     const recentComplaints = [...raw.complaints]
       .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime())
       .slice(0, 5);
