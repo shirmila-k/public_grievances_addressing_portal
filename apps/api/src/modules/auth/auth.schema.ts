@@ -69,7 +69,24 @@ export const resetPasswordSchema = z
     message: 'Passwords do not match.',
   });
 
+export const updateProfileSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(100, 'Full name must not exceed 100 characters.'),
+  mobileNumber: z
+    .string()
+    .trim()
+    .regex(phoneRegex, 'Enter a valid mobile number (7–15 digits).')
+    .refine((value) => {
+      const digitCount = value.replace(/\D/g, '').length;
+      return digitCount >= 7 && digitCount <= 15;
+    }, 'Mobile number must contain between 7 and 15 digits.'),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

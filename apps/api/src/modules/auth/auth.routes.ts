@@ -12,6 +12,7 @@ import {
   loginSchema,
   registerSchema,
   resetPasswordSchema,
+  updateProfileSchema,
 } from './auth.schema.js';
 import type { AuthService } from './auth.service.js';
 
@@ -24,10 +25,19 @@ export function createAuthRouter(authService: AuthService): Router {
   // Issues double-submit CSRF token cookie
   router.get('/csrf', (req, res) => controller.getCsrf(req, res));
 
-  // Authenticated current-user lookup
+  // Authenticated current-user lookup & profile update
   router.get('/me', (req, res, next) => {
     controller.me(req, res).catch(next);
   });
+
+  router.patch(
+    '/me',
+    verifyCsrf,
+    validateBody(updateProfileSchema),
+    (req, res, next) => {
+      controller.updateMe(req, res).catch(next);
+    },
+  );
 
   // State-changing auth endpoints protected by CSRF verification & rate limits
   router.post(

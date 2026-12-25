@@ -6,7 +6,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { LoginFormValues, RegisterFormValues } from '@/schemas';
+import type {
+  LoginFormValues,
+  RegisterFormValues,
+  UpdateProfileFormValues,
+} from '@/schemas';
 import { authService, setSessionExpiredHandler } from '@/services';
 import type { AuthUser } from '@/types';
 
@@ -18,6 +22,7 @@ export interface AuthContextValue {
   clearSessionNotice: () => void;
   login: (values: LoginFormValues) => Promise<AuthUser>;
   register: (values: RegisterFormValues) => Promise<AuthUser>;
+  updateProfile: (values: UpdateProfileFormValues) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -87,6 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return createdUser;
   }, []);
 
+  const updateProfile = useCallback(async (values: UpdateProfileFormValues) => {
+    const updatedUser = await authService.updateProfile(values);
+    setUser(updatedUser);
+    return updatedUser;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authService.logout();
@@ -105,10 +116,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSessionNotice,
       login,
       register,
+      updateProfile,
       logout,
       refreshUser,
     }),
-    [user, isLoading, sessionNotice, clearSessionNotice, login, register, logout, refreshUser],
+    [
+      user,
+      isLoading,
+      sessionNotice,
+      clearSessionNotice,
+      login,
+      register,
+      updateProfile,
+      logout,
+      refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

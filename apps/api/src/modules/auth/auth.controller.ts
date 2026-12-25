@@ -6,6 +6,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  UpdateProfileInput,
 } from './auth.schema.js';
 import type { AuthService } from './auth.service.js';
 
@@ -82,6 +83,18 @@ export function createAuthController(authService: AuthService) {
       const { user } = await authService.getCurrentSession(rawToken);
       res.status(200).json({
         data: { user },
+      });
+    },
+
+    async updateMe(req: Request, res: Response): Promise<void> {
+      const rawToken = req.cookies?.[env.SESSION_COOKIE_NAME] as string | undefined;
+      const input = req.body as UpdateProfileInput;
+      const user = await authService.updateProfile(rawToken, input);
+      res.status(200).json({
+        data: {
+          user,
+          message: 'Profile updated successfully.',
+        },
       });
     },
 

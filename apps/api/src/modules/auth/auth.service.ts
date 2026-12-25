@@ -9,6 +9,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  UpdateProfileInput,
 } from './auth.schema.js';
 import { type PublicUserDTO, toPublicUserDTO } from './auth.types.js';
 
@@ -141,6 +142,18 @@ export class AuthService {
       user: toPublicUserDTO(user),
       sessionId: session.id,
     };
+  }
+
+  async updateProfile(
+    rawSessionToken: string | undefined,
+    input: UpdateProfileInput,
+  ): Promise<PublicUserDTO> {
+    const { user } = await this.getCurrentSession(rawSessionToken);
+    const updated = await this.repo.updateUserProfile(user.id, {
+      displayName: input.fullName,
+      phone: input.mobileNumber,
+    });
+    return toPublicUserDTO(updated);
   }
 
   async requestPasswordReset(input: ForgotPasswordInput): Promise<{ message: string }> {

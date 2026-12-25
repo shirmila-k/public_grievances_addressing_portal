@@ -6,13 +6,28 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import type { AuthService } from './modules/auth/auth.service.js';
+import {
+  EmptyCitizenDashboardRepository,
+  SyntheticDemoDashboardRepository,
+} from './modules/citizen/dashboard.repository.js';
+import { createCitizenRouter } from './modules/citizen/dashboard.routes.js';
+import { CitizenDashboardService } from './modules/citizen/dashboard.service.js';
 
 export interface AppDependencies {
   authService: AuthService;
+  dashboardService?: CitizenDashboardService;
 }
 
-export function createApp({ authService }: AppDependencies): Express {
+export function createApp({ authService, dashboardService }: AppDependencies): Express {
   const app = express();
+
+  const resolvedDashboardService =
+    dashboardService ??
+    new CitizenDashboardService(
+      env.enableDemoDashboardData
+        ? new SyntheticDemoDashboardRepository()
+        : new EmptyCitizenDashboardRepository(),
+    );
 
   // Basic security headers
   app.use(helmet());
@@ -38,6 +53,9 @@ export function createApp({ authService }: AppDependencies): Express {
 
   // Citizen Authentication module
   app.use('/api/v1/auth', createAuthRouter(authService));
+
+  // Citizen Dashboard module (protected by authenticated session)
+  app.use('/api/v1/citizen', createCitizenRouter(authService, resolvedDashboardService));
 
   // Error handling
   app.use(notFoundHandler);

@@ -46,6 +46,20 @@ export class InMemoryAuthRepository implements AuthRepository {
     return user;
   }
 
+  async updateUserProfile(
+    id: string,
+    data: { displayName: string; phone: string },
+  ): Promise<UserRecord> {
+    const user = this.users.find((u) => u.id === id);
+    if (!user) {
+      throw new Error('User not found');
+    }
+    user.displayName = data.displayName;
+    user.phone = data.phone;
+    user.updatedAt = new Date();
+    return user;
+  }
+
   async createSession(data: CreateSessionData): Promise<SessionRecord> {
     const now = new Date();
     const session: SessionRecord = {

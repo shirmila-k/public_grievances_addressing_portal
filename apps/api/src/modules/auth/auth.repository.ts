@@ -35,6 +35,10 @@ export interface AuthRepository {
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserById(id: string): Promise<UserRecord | null>;
   createUser(data: CreateUserData): Promise<UserRecord>;
+  updateUserProfile(
+    id: string,
+    data: { displayName: string; phone: string },
+  ): Promise<UserRecord>;
   createSession(data: CreateSessionData): Promise<SessionRecord>;
   findSessionWithUserByTokenHash(tokenHash: string): Promise<SessionWithUser | null>;
   revokeSessionByTokenHash(tokenHash: string, revokedAt: Date): Promise<void>;
@@ -77,6 +81,19 @@ export class PrismaAuthRepository implements AuthRepository {
         phone: data.phone,
         passwordHash: data.passwordHash,
         privacyAcceptedAt: data.privacyAcceptedAt,
+      },
+    });
+  }
+
+  async updateUserProfile(
+    id: string,
+    data: { displayName: string; phone: string },
+  ): Promise<UserRecord> {
+    return this.db.user.update({
+      where: { id },
+      data: {
+        displayName: data.displayName,
+        phone: data.phone,
       },
     });
   }

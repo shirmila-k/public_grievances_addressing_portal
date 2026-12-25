@@ -3,6 +3,7 @@ import type {
   LoginFormValues,
   RegisterFormValues,
   ResetPasswordFormValues,
+  UpdateProfileFormValues,
 } from '@/schemas';
 import type { AuthResponse, AuthUser, MessageResponse } from '@/types';
 import { apiClient, clearCachedCsrfToken } from './api';
@@ -10,6 +11,11 @@ import { apiClient, clearCachedCsrfToken } from './api';
 export const authService = {
   async getCurrentUser(): Promise<AuthUser> {
     const response = await apiClient.get<AuthResponse>('/auth/me');
+    return response.data.data.user;
+  },
+
+  async updateProfile(values: UpdateProfileFormValues): Promise<AuthUser> {
+    const response = await apiClient.patch<AuthResponse>('/auth/me', values);
     return response.data.data.user;
   },
 

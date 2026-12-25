@@ -13,6 +13,10 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((value) => (value === undefined ? undefined : value === 'true')),
+  ENABLE_DEMO_DASHBOARD_DATA: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -27,6 +31,8 @@ const data = parsed.data;
 export const env = {
   ...data,
   cookieSecure: data.COOKIE_SECURE ?? data.NODE_ENV === 'production',
+  enableDemoDashboardData:
+    data.NODE_ENV !== 'production' && (data.ENABLE_DEMO_DASHBOARD_DATA ?? true),
   isProduction: data.NODE_ENV === 'production',
   isTest: data.NODE_ENV === 'test',
 };
