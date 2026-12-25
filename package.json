@@ -6,10 +6,16 @@
   "scripts": {
     "dev": "npm --prefix apps/web run dev",
     "dev:web": "npm --prefix apps/web run dev",
+    "dev:api": "npm --prefix apps/api run dev",
     "build": "npm --prefix apps/web run build",
     "build:web": "npm --prefix apps/web run build",
+    "build:api": "npm --prefix apps/api run build",
     "preview:web": "npm --prefix apps/web run preview",
     "typecheck:web": "npm --prefix apps/web run typecheck",
-    "lint:web": "npm --prefix apps/web run lint"
+    "typecheck:api": "npm --prefix apps/api run typecheck",
+    "lint:web": "npm --prefix apps/web run lint",
+    "test:api": "npm --prefix apps/api run test",
+    "prisma:generate": "npm --prefix apps/api run prisma:generate",
+    "prisma:migrate": "npm --prefix apps/api run prisma:migrate"
   }
 }

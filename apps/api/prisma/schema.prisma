@@ -1,0 +1,67 @@
+// CivicSignal Database Schema — Phase 2 (Citizen Authentication)
+//
+// Integration note for Developer B:
+// Base `users` table aligns with docs/05_DATABASE_AND_API_DESIGN.md.
+// Added auth columns on `users`: phone, password_hash, privacy_accepted_at, updated_at.
+// Added tables: `auth_sessions` and `password_reset_tokens`.
+// Developer B can add `departments`, `user_department_roles`, `reports`, etc.
+// without breaking citizen authentication.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                String   @id @default(uuid()) @db.Uuid
+  displayName       String   @map("display_name") @db.VarChar(100)
+  email             String   @unique @db.VarChar(254)
+  phone             String?  @db.VarChar(20)
+  passwordHash      String   @map("password_hash")
+  privacyAcceptedAt DateTime @map("privacy_accepted_at") @db.Timestamptz(6)
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions            AuthSession[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  rememberMe Boolean   @default(false) @map("remember_me")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}

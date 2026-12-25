@@ -21,7 +21,7 @@ import {
   Modal,
   PageHeader,
 } from '@/components/common';
-import { useDisclosure } from '@/hooks';
+import { useAuth, useDisclosure } from '@/hooks';
 import { ROUTES } from '@/utils';
 
 const quickModules = [
@@ -56,6 +56,7 @@ const quickModules = [
 ];
 
 export function DashboardPage() {
+  const { user } = useAuth();
   const previewModal = useDisclosure(false);
   const [sampleText, setSampleText] = useState('');
 
@@ -64,11 +65,11 @@ export function DashboardPage() {
       <PageHeader
         badge={
           <Badge variant="green" dot>
-            Phase 1 Layout Shell
+            Authenticated Workspace · Phase 2
           </Badge>
         }
-        title="Citizen Dashboard"
-        description="This workspace shell demonstrates the responsive layout, navigation, and reusable UI components. Live authentication and complaint data will connect in later phases."
+        title={user ? `Welcome, ${user.displayName}` : 'Citizen Dashboard'}
+        description="Your account session is active and protected. Complaint submission and tracking modules will connect in the next phases."
         actions={
           <Button
             variant="secondary"

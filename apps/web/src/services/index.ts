@@ -1,1 +1,8 @@
-export { apiClient, getApiErrorMessage } from './api';
+export {
+  apiClient,
+  clearCachedCsrfToken,
+  getApiErrorMessage,
+  getApiFieldErrors,
+  setSessionExpiredHandler,
+} from './api';
+export { authService } from './auth.service';

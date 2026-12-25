@@ -11,6 +11,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.29",
     "axios": "^1.8.4",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

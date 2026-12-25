@@ -9,13 +9,15 @@ export const EMERGENCY_NOTICE =
   'For immediate emergencies, contact your local emergency services directly.';
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:4000/api/v1';
+  import.meta.env.VITE_API_BASE_URL?.trim() || '/api/v1';
 
 export const ROUTES = {
   home: '/',
   privacy: '/privacy',
   login: '/login',
   register: '/register',
+  forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
   dashboard: '/dashboard',
   complaints: '/complaints',
   reportIssue: '/complaints/new',
