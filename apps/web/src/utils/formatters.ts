@@ -2,10 +2,14 @@ import type { BadgeVariant } from '@/components/common';
 import type { ReportCategory, ReportStatus } from '@/types';
 
 const CATEGORY_LABELS: Record<ReportCategory, string> = {
-  ROAD_INFRASTRUCTURE: 'Road & Infrastructure',
-  WASTE_SANITATION: 'Waste & Sanitation',
+  ROAD_INFRASTRUCTURE: 'Road damage',
+  WASTE_SANITATION: 'Garbage accumulation',
+  WATER_LEAKAGE: 'Water leakage',
+  DRAINAGE_PROBLEM: 'Drainage problems',
   DRAINAGE_WATER: 'Drainage & Water',
-  STREETLIGHT_PUBLIC_FACILITY: 'Streetlight & Facility',
+  STREETLIGHT_PUBLIC_FACILITY: 'Streetlight problems',
+  PUBLIC_SANITATION: 'Public sanitation',
+  ELECTRICITY_INFRASTRUCTURE: 'Electricity-related public infrastructure',
   PUBLIC_HEALTH_ENVIRONMENT: 'Public Health & Environment',
   PUBLIC_SPACE_SAFETY: 'Public Space Safety',
   OTHER: 'Other',
@@ -55,4 +59,10 @@ export function formatDateTime(isoDate: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(date);
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

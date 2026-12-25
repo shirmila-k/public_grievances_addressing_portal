@@ -7,3 +7,4 @@ export {
 } from './api';
 export { authService } from './auth.service';
 export { dashboardService } from './dashboard.service';
+export { reportService } from './report.service';

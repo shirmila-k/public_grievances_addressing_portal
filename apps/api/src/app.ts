@@ -12,13 +12,23 @@ import {
 } from './modules/citizen/dashboard.repository.js';
 import { createCitizenRouter } from './modules/citizen/dashboard.routes.js';
 import { CitizenDashboardService } from './modules/citizen/dashboard.service.js';
+import {
+  createEvidenceAccessRouter,
+  createReportsRouter,
+} from './modules/reports/reports.routes.js';
+import type { ReportsService } from './modules/reports/reports.service.js';
 
 export interface AppDependencies {
   authService: AuthService;
   dashboardService?: CitizenDashboardService;
+  reportsService?: ReportsService;
 }
 
-export function createApp({ authService, dashboardService }: AppDependencies): Express {
+export function createApp({
+  authService,
+  dashboardService,
+  reportsService,
+}: AppDependencies): Express {
   const app = express();
 
   const resolvedDashboardService =
@@ -43,7 +53,7 @@ export function createApp({ authService, dashboardService }: AppDependencies): E
   );
 
   // Small JSON body limit to mitigate oversized payload abuse
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '64kb' }));
   app.use(cookieParser());
 
   // Health endpoint
@@ -56,6 +66,12 @@ export function createApp({ authService, dashboardService }: AppDependencies): E
 
   // Citizen Dashboard module (protected by authenticated session)
   app.use('/api/v1/citizen', createCitizenRouter(authService, resolvedDashboardService));
+
+  // Citizen Issue Reporting & Authorized Evidence Access (never statically exposed)
+  if (reportsService) {
+    app.use('/api/v1/reports', createReportsRouter(authService, reportsService));
+    app.use('/api/v1/evidence', createEvidenceAccessRouter(authService, reportsService));
+  }
 
   // Error handling
   app.use(notFoundHandler);

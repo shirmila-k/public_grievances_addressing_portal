@@ -1,11 +1,11 @@
-// CivicSignal Database Schema — Phase 2 (Citizen Authentication)
+// CivicSignal Database Schema — Phase 4 (Citizen Auth + Issue Reporting)
 //
 // Integration note for Developer B:
-// Base `users` table aligns with docs/05_DATABASE_AND_API_DESIGN.md.
-// Added auth columns on `users`: phone, password_hash, privacy_accepted_at, updated_at.
-// Added tables: `auth_sessions` and `password_reset_tokens`.
-// Developer B can add `departments`, `user_department_roles`, `reports`, etc.
-// without breaking citizen authentication.
+// Base `users` table aligns with docs/05_DATABASE_AND_API_DESIGN.md plus citizen auth columns.
+// Phase 4 adds `reports`, `reporter_private`, `evidence`, `report_links`, and `case_events`.
+// `category_code` supports both docs/05 codes and granular Phase 4 civic categories.
+// Developer B can add `departments`, `user_department_roles`, `categories`, `audit_logs`,
+// and official status management cleanly on top of these tables.
 
 generator client {
   provider = "prisma-client-js"
@@ -30,6 +30,7 @@ model User {
 
   sessions            AuthSession[]
   passwordResetTokens PasswordResetToken[]
+  reports             Report[]
 
   @@map("users")
 }
@@ -64,4 +65,90 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+model Report {
+  id                  String   @id @default(uuid()) @db.Uuid
+  publicReference     String   @unique @map("public_reference") @db.VarChar(20)
+  reporterUserId      String   @map("reporter_user_id") @db.Uuid
+  categoryCode        String   @map("category_code") @db.VarChar(50)
+  title               String   @db.VarChar(120)
+  description         String
+  additionalNotes     String?  @map("additional_notes")
+  locationText        String   @map("location_text") @db.VarChar(250)
+  latitude            Float
+  longitude           Float
+  confidentialityMode String   @default("NORMAL") @map("confidentiality_mode") @db.VarChar(20)
+  status              String   @default("SUBMITTED") @db.VarChar(30)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reporter        User             @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reporterPrivate ReporterPrivate?
+  evidence        Evidence[]
+  links           ReportLink[]
+  events          CaseEvent[]
+
+  @@index([reporterUserId, createdAt])
+  @@index([status, createdAt])
+  @@index([categoryCode, createdAt])
+  @@map("reports")
+}
+
+model ReporterPrivate {
+  id                  String   @id @default(uuid()) @db.Uuid
+  reportId            String   @unique @map("report_id") @db.Uuid
+  confidentialityMode String   @map("confidentiality_mode") @db.VarChar(20)
+  consentToContact    Boolean  @default(true) @map("consent_to_contact")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@map("reporter_private")
+}
+
+model Evidence {
+  id               String   @id @default(uuid()) @db.Uuid
+  reportId         String   @map("report_id") @db.Uuid
+  storageKey       String   @unique @map("storage_key")
+  originalFilename String   @map("original_filename") @db.VarChar(200)
+  mimeType         String   @map("mime_type") @db.VarChar(80)
+  sizeBytes        Int      @map("size_bytes")
+  sha256           String   @db.Char(64)
+  moderationStatus String   @default("PENDING") @map("moderation_status") @db.VarChar(20)
+  uploadedAt       DateTime @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("evidence")
+}
+
+model ReportLink {
+  id           String   @id @default(uuid()) @db.Uuid
+  reportId     String   @map("report_id") @db.Uuid
+  url          String
+  reviewStatus String   @default("PENDING") @map("review_status") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("report_links")
+}
+
+model CaseEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  reportId    String   @map("report_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  eventType   String   @map("event_type") @db.VarChar(40)
+  fromStatus  String?  @map("from_status") @db.VarChar(30)
+  toStatus    String?  @map("to_status") @db.VarChar(30)
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+  @@map("case_events")
 }

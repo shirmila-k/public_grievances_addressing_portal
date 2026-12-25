@@ -49,6 +49,10 @@ async function fetchCsrfToken(): Promise<string> {
 }
 
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  // Let the browser generate the multipart boundary automatically for FormData uploads
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    config.headers.delete('Content-Type');
+  }
   const method = config.method?.toLowerCase() ?? 'get';
   if (!SAFE_METHODS.has(method) && !config.url?.includes('/auth/csrf')) {
     const token = cachedCsrfToken ?? (await fetchCsrfToken());

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import 'dotenv/config';
 import { z } from 'zod';
 
@@ -17,6 +18,8 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((value) => (value === undefined ? undefined : value === 'true')),
+  PRIVATE_STORAGE_DIR: z.string().min(1).default('./private_storage'),
+  EVIDENCE_SIGNING_SECRET: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -28,11 +31,17 @@ if (!parsed.success) {
 
 const data = parsed.data;
 
+const ephemeralSigningSecret = crypto.randomBytes(32).toString('hex');
+
 export const env = {
   ...data,
   cookieSecure: data.COOKIE_SECURE ?? data.NODE_ENV === 'production',
   enableDemoDashboardData:
     data.NODE_ENV !== 'production' && (data.ENABLE_DEMO_DASHBOARD_DATA ?? true),
+  evidenceSigningSecret:
+    data.EVIDENCE_SIGNING_SECRET && data.EVIDENCE_SIGNING_SECRET.length >= 16
+      ? data.EVIDENCE_SIGNING_SECRET
+      : ephemeralSigningSecret,
   isProduction: data.NODE_ENV === 'production',
   isTest: data.NODE_ENV === 'test',
 };
