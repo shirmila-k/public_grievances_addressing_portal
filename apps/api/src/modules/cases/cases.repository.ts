@@ -16,6 +16,7 @@ export interface StaffReportListFilters {
   categoryCode?: string;
   departmentId?: string;
   priority?: Priority;
+  search?: string;
   assignedReviewerId?: string;
   from?: Date;
   to?: Date;
@@ -23,10 +24,24 @@ export interface StaffReportListFilters {
   limit: number;
 }
 
+export interface StaffDashboardCounts {
+  totalCases: number;
+  newlySubmitted: number;
+  underReview: number;
+  assigned: number;
+  inProgress: number;
+  needsInformation: number;
+  resolved: number;
+  awaitingAction: number;
+}
+
 export interface CasesRepository {
   listReports(
     filters: StaffReportListFilters,
   ): Promise<{ items: StaffReportRecord[]; total: number }>;
+  getDashboardSummaryData(
+    allowedDepartmentIds: string[] | 'ALL',
+  ): Promise<{ counts: StaffDashboardCounts; recentCases: StaffReportRecord[] }>;
   findReportById(id: string): Promise<StaffReportRecord | null>;
   findEventsForReport(reportId: string): Promise<CaseEventRecord[]>;
   findEvidenceForReport(reportId: string): Promise<CaseEvidenceSummaryRecord[]>;
@@ -77,6 +92,7 @@ const reportSelect = {
   assignedDepartmentId: true,
   assignedDepartment: { select: { name: true } },
   assignedReviewerId: true,
+  assignedReviewer: { select: { displayName: true } },
   isFlagged: true,
   moderationStatus: true,
   resolutionSummary: true,
@@ -104,6 +120,7 @@ function mapReport(r: SelectedReport): StaffReportRecord {
     assignedDepartmentId: r.assignedDepartmentId,
     assignedDepartmentName: r.assignedDepartment?.name ?? null,
     assignedReviewerId: r.assignedReviewerId,
+    assignedReviewerName: r.assignedReviewer?.displayName ?? null,
     isFlagged: r.isFlagged,
     moderationStatus: r.moderationStatus,
     resolutionSummary: r.resolutionSummary,
@@ -142,6 +159,13 @@ export class PrismaCasesRepository implements CasesRepository {
     if (filters.priority) where.priority = filters.priority;
     if (filters.categoryCode) where.category = { code: filters.categoryCode };
     if (filters.assignedReviewerId) where.assignedReviewerId = filters.assignedReviewerId;
+    if (filters.search) {
+      where.OR = [
+        { publicReference: { contains: filters.search, mode: 'insensitive' } },
+        { title: { contains: filters.search, mode: 'insensitive' } },
+        { locationText: { contains: filters.search, mode: 'insensitive' } },
+      ];
+    }
     if (filters.from || filters.to) {
       where.createdAt = {
         ...(filters.from ? { gte: filters.from } : {}),
@@ -162,6 +186,60 @@ export class PrismaCasesRepository implements CasesRepository {
     ]);
 
     return { items: rows.map(mapReport), total };
+  }
+
+  async getDashboardSummaryData(
+    allowedDepartmentIds: string[] | 'ALL',
+  ): Promise<{ counts: StaffDashboardCounts; recentCases: StaffReportRecord[] }> {
+    const scopeWhere: Prisma.ReportWhereInput =
+      allowedDepartmentIds === 'ALL'
+        ? {}
+        : { assignedDepartmentId: { in: allowedDepartmentIds } };
+
+    const [grouped, recentRows] = await Promise.all([
+      this.db.report.groupBy({
+        by: ['status'],
+        where: scopeWhere,
+        _count: { _all: true },
+      }),
+      this.db.report.findMany({
+        where: scopeWhere,
+        select: reportSelect,
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
+    ]);
+
+    const byStatus = new Map<ReportStatus, number>();
+    let totalCases = 0;
+    for (const row of grouped) {
+      byStatus.set(row.status, row._count._all);
+      totalCases += row._count._all;
+    }
+
+    const countOf = (...statuses: ReportStatus[]) =>
+      statuses.reduce((sum, s) => sum + (byStatus.get(s) ?? 0), 0);
+
+    return {
+      counts: {
+        totalCases,
+        newlySubmitted: countOf('SUBMITTED'),
+        underReview: countOf('TRIAGE', 'UNDER_REVIEW'),
+        assigned: countOf('ASSIGNED'),
+        inProgress: countOf('IN_PROGRESS'),
+        needsInformation: countOf('NEEDS_INFORMATION'),
+        resolved: countOf('RESOLVED'),
+        awaitingAction: countOf(
+          'SUBMITTED',
+          'TRIAGE',
+          'UNDER_REVIEW',
+          'ASSIGNED',
+          'ESCALATED',
+          'REOPENED',
+        ),
+      },
+      recentCases: recentRows.map(mapReport),
+    };
   }
 
   async findReportById(id: string): Promise<StaffReportRecord | null> {

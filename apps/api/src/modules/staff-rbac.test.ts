@@ -117,6 +117,7 @@ describe('CivicSignal Developer B — Staff Auth, RBAC, Department Scope & Audit
         assignedDepartmentId: deptRoadsId,
         assignedDepartmentName: roads.name,
         assignedReviewerId: null,
+        assignedReviewerName: null,
         isFlagged: true,
         moderationStatus: 'PENDING',
         resolutionSummary: null,
@@ -140,6 +141,7 @@ describe('CivicSignal Developer B — Staff Auth, RBAC, Department Scope & Audit
         assignedDepartmentId: deptSanitationId,
         assignedDepartmentName: sanitation.name,
         assignedReviewerId: null,
+        assignedReviewerName: null,
         isFlagged: false,
         moderationStatus: 'APPROVED',
         resolutionSummary: null,
@@ -464,5 +466,69 @@ describe('CivicSignal Developer B — Staff Auth, RBAC, Department Scope & Audit
     expect(savedAudit.metadata.contactEmail).toBe('[REDACTED]');
     expect(savedAudit.metadata.contactPhone).toBe('[REDACTED]');
     expect(savedAudit.metadata.safeField).toBe('allowed-value');
+  });
+
+  it('returns scoped dashboard summary counts, filters, search, pagination, and hides storageKey on case detail', async () => {
+    const admin = await registerAndLogin('dash.admin@example.com', 'Dash Admin');
+    await deptRepo.createRoleAssignment({
+      userId: admin.userId,
+      departmentId: null,
+      role: 'ADMIN',
+    });
+
+    const roadsReviewer = await registerAndLogin('dash.rev@example.com', 'Dash Reviewer');
+    await deptRepo.createRoleAssignment({
+      userId: roadsReviewer.userId,
+      departmentId: deptRoadsId,
+      role: 'REVIEWER',
+    });
+
+    // Global admin dashboard summary includes both departments
+    const adminSummary = await admin.agent
+      .get('/api/v1/staff/dashboard/summary')
+      .expect(200);
+    expect(adminSummary.body.data.summary.scope).toBe('GLOBAL');
+    expect(adminSummary.body.data.summary.counts.totalCases).toBe(2);
+    expect(adminSummary.body.data.summary.counts.underReview).toBe(1);
+    expect(adminSummary.body.data.summary.counts.inProgress).toBe(1);
+    expect(adminSummary.body.data.summary.counts.awaitingAction).toBe(1);
+
+    // Scoped reviewer dashboard summary counts only own department
+    const revSummary = await roadsReviewer.agent
+      .get('/api/v1/staff/dashboard/summary')
+      .expect(200);
+    expect(revSummary.body.data.summary.scope).toBe('DEPARTMENT');
+    expect(revSummary.body.data.summary.counts.totalCases).toBe(1);
+    expect(revSummary.body.data.summary.counts.underReview).toBe(1);
+    expect(revSummary.body.data.summary.counts.inProgress).toBe(0);
+
+    // Search + filter + pagination on backend
+    const searchRes = await admin.agent
+      .get('/api/v1/staff/reports?search=pothole&priority=HIGH&page=1&limit=1')
+      .expect(200);
+    expect(searchRes.body.data.items).toHaveLength(1);
+    expect(searchRes.body.data.items[0].publicReference).toBe('CS-TEST-ROADS');
+    expect(searchRes.body.data.items[0].locationLabel).toContain('Park Avenue');
+    expect(searchRes.body.data.pagination).toEqual({
+      page: 1,
+      limit: 1,
+      total: 1,
+      totalPages: 1,
+    });
+
+    const pageRes = await admin.agent
+      .get('/api/v1/staff/reports?page=1&limit=1')
+      .expect(200);
+    expect(pageRes.body.data.items).toHaveLength(1);
+    expect(pageRes.body.data.pagination.total).toBe(2);
+    expect(pageRes.body.data.pagination.totalPages).toBe(2);
+
+    // Case detail hides storageKey and reporter contact details
+    const detailRes = await admin.agent
+      .get(`/api/v1/staff/reports/${roadsReportId}`)
+      .expect(200);
+    expect(detailRes.body.data.report.evidence[0].storageKey).toBeUndefined();
+    expect(detailRes.body.data.report.reporter).toEqual({ identityVisible: false });
+    expect(detailRes.body.data.report.contactEmail).toBeUndefined();
   });
 });

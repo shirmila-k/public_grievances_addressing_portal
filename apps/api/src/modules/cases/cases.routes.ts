@@ -11,6 +11,17 @@ import {
 } from './cases.schema.js';
 import type { CasesService } from './cases.service.js';
 
+export function createStaffDashboardRouter(service: CasesService): Router {
+  const router = Router();
+  const controller = createCasesController(service);
+
+  router.get('/summary', (req, res, next) => {
+    controller.getDashboardSummary(req, res).catch(next);
+  });
+
+  return router;
+}
+
 export function createCasesRouter(service: CasesService): Router {
   const router = Router();
   const controller = createCasesController(service);

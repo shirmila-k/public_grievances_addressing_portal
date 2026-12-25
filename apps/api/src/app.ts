@@ -17,7 +17,10 @@ import { createAdminAuditRouter } from './modules/audit/audit.routes.js';
 import type { AuditService } from './modules/audit/audit.service.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import type { AuthService } from './modules/auth/auth.service.js';
-import { createCasesRouter } from './modules/cases/cases.routes.js';
+import {
+  createCasesRouter,
+  createStaffDashboardRouter,
+} from './modules/cases/cases.routes.js';
 import type { CasesService } from './modules/cases/cases.service.js';
 import {
   createAdminDepartmentsRouter,
@@ -97,6 +100,7 @@ export function createApp({ authService, staff }: AppDependencies): Express {
     );
 
     app.use('/api/v1/staff', staffGuardRouter, createStaffReferenceRouter(staff.departmentsService));
+    app.use('/api/v1/staff/dashboard', staffGuardRouter, createStaffDashboardRouter(staff.casesService));
     app.use('/api/v1/staff/reports', staffGuardRouter, createCasesRouter(staff.casesService));
     app.use('/api/v1/moderation', staffGuardRouter, createModerationRouter(staff.moderationService));
     app.use('/api/v1/admin', staffGuardRouter, createAdminDepartmentsRouter(staff.departmentsService));

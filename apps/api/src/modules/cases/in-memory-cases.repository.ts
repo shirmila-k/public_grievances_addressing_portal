@@ -2,7 +2,11 @@ import crypto from 'node:crypto';
 import type { CaseEventType, ReportStatus } from '../../contracts/enums.js';
 import type { InMemoryAuditRepository } from '../audit/in-memory-audit.repository.js';
 import type { InMemoryDepartmentsRepository } from '../departments/in-memory-departments.repository.js';
-import type { CasesRepository, StaffReportListFilters } from './cases.repository.js';
+import type {
+  CasesRepository,
+  StaffDashboardCounts,
+  StaffReportListFilters,
+} from './cases.repository.js';
 import type {
   CaseEventRecord,
   CaseEvidenceSummaryRecord,
@@ -46,14 +50,56 @@ export class InMemoryCasesRepository implements CasesRepository {
       if (filters.assignedReviewerId && r.assignedReviewerId !== filters.assignedReviewerId) {
         return false;
       }
+      if (filters.search) {
+        const needle = filters.search.toLowerCase();
+        const hay = `${r.publicReference} ${r.title} ${r.locationText}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
       if (filters.from && r.createdAt < filters.from) return false;
       if (filters.to && r.createdAt > filters.to) return false;
       return true;
-    });
+    }).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const start = (filters.page - 1) * filters.limit;
     return {
       items: filtered.slice(start, start + filters.limit),
       total: filtered.length,
+    };
+  }
+
+  async getDashboardSummaryData(
+    allowedDepartmentIds: string[] | 'ALL',
+  ): Promise<{ counts: StaffDashboardCounts; recentCases: StaffReportRecord[] }> {
+    const scoped = this.reports.filter((r) => {
+      if (allowedDepartmentIds === 'ALL') return true;
+      return r.assignedDepartmentId !== null && allowedDepartmentIds.includes(r.assignedDepartmentId);
+    });
+
+    const countOf = (...statuses: ReportStatus[]) =>
+      scoped.filter((r) => statuses.includes(r.status)).length;
+
+    const recentCases = [...scoped]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 5);
+
+    return {
+      counts: {
+        totalCases: scoped.length,
+        newlySubmitted: countOf('SUBMITTED'),
+        underReview: countOf('TRIAGE', 'UNDER_REVIEW'),
+        assigned: countOf('ASSIGNED'),
+        inProgress: countOf('IN_PROGRESS'),
+        needsInformation: countOf('NEEDS_INFORMATION'),
+        resolved: countOf('RESOLVED'),
+        awaitingAction: countOf(
+          'SUBMITTED',
+          'TRIAGE',
+          'UNDER_REVIEW',
+          'ASSIGNED',
+          'ESCALATED',
+          'REOPENED',
+        ),
+      },
+      recentCases,
     };
   }
 

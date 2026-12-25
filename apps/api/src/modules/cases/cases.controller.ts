@@ -10,6 +10,11 @@ import type { CasesService } from './cases.service.js';
 
 export function createCasesController(service: CasesService) {
   return {
+    async getDashboardSummary(req: StaffAuthenticatedRequest, res: Response): Promise<void> {
+      const summary = await service.getDashboardSummary(req.staff!);
+      res.status(200).json({ data: { summary } });
+    },
+
     async listReports(req: StaffAuthenticatedRequest, res: Response): Promise<void> {
       const query = req.query as unknown as StaffReportsQuery;
       const result = await service.listReports(req.staff!, query);

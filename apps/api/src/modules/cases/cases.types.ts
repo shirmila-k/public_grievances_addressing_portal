@@ -43,6 +43,7 @@ export interface StaffReportRecord {
   assignedDepartmentId: string | null;
   assignedDepartmentName: string | null;
   assignedReviewerId: string | null;
+  assignedReviewerName: string | null;
   isFlagged: boolean;
   moderationStatus: ModerationStatus;
   resolutionSummary: string | null;
@@ -56,15 +57,34 @@ export interface StaffReportSummaryDTO {
   categoryCode: string;
   categoryName: string;
   title: string;
+  locationLabel: string;
   status: ReportStatus;
   priority: Priority;
   assignedDepartmentId: string | null;
   assignedDepartmentName: string | null;
   assignedReviewerId: string | null;
+  assignedReviewerName: string | null;
   isFlagged: boolean;
   moderationStatus: ModerationStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface StaffDashboardSummaryDTO {
+  scope: 'GLOBAL' | 'DEPARTMENT';
+  scopedDepartmentIds: string[];
+  counts: {
+    totalCases: number;
+    newlySubmitted: number;
+    underReview: number;
+    assigned: number;
+    inProgress: number;
+    needsInformation: number;
+    resolved: number;
+    awaitingAction: number;
+  };
+  recentCases: StaffReportSummaryDTO[];
+  generatedAt: string;
 }
 
 export interface CaseEventDTO {
@@ -113,11 +133,13 @@ export function toStaffReportSummaryDTO(r: StaffReportRecord): StaffReportSummar
     categoryCode: r.categoryCode,
     categoryName: r.categoryName,
     title: r.title,
+    locationLabel: r.locationText,
     status: r.status,
     priority: r.priority,
     assignedDepartmentId: r.assignedDepartmentId,
     assignedDepartmentName: r.assignedDepartmentName,
     assignedReviewerId: r.assignedReviewerId,
+    assignedReviewerName: r.assignedReviewerName,
     isFlagged: r.isFlagged,
     moderationStatus: r.moderationStatus,
     createdAt: r.createdAt.toISOString(),

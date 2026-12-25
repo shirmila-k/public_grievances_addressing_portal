@@ -18,6 +18,7 @@ import type {
 } from './cases.schema.js';
 import {
   type CaseEventDTO,
+  type StaffDashboardSummaryDTO,
   type StaffReportDetailDTO,
   type StaffReportSummaryDTO,
   toCaseEventDTO,
@@ -31,12 +32,36 @@ export class CasesService {
     this.repo = repo;
   }
 
+  async getDashboardSummary(staff: StaffContext): Promise<StaffDashboardSummaryDTO> {
+    if (!staffHasPermission(staff, 'cases:read_scoped')) {
+      throw new AppError(
+        403,
+        'FORBIDDEN_PERMISSION',
+        'You do not have permission to view the department dashboard.',
+      );
+    }
+
+    const allowedDepartmentIds = staff.hasGlobalCaseAccess
+      ? 'ALL'
+      : staff.scopedDepartmentIds;
+    const { counts, recentCases } =
+      await this.repo.getDashboardSummaryData(allowedDepartmentIds);
+
+    return {
+      scope: staff.hasGlobalCaseAccess ? 'GLOBAL' : 'DEPARTMENT',
+      scopedDepartmentIds: staff.scopedDepartmentIds,
+      counts,
+      recentCases: recentCases.map(toStaffReportSummaryDTO),
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
   async listReports(
     staff: StaffContext,
     query: StaffReportsQuery,
   ): Promise<{
     items: StaffReportSummaryDTO[];
-    pagination: { page: number; limit: number; total: number };
+    pagination: { page: number; limit: number; total: number; totalPages: number };
   }> {
     if (!staffHasPermission(staff, 'cases:read_scoped')) {
       throw new AppError(
@@ -60,6 +85,7 @@ export class CasesService {
       categoryCode: query.categoryCode,
       departmentId: query.departmentId,
       priority: query.priority,
+      search: query.search,
       assignedReviewerId: query.assignedToMe ? staff.userId : undefined,
       from: query.from ? new Date(query.from) : undefined,
       to: query.to ? new Date(query.to) : undefined,
@@ -69,7 +95,12 @@ export class CasesService {
 
     return {
       items: items.map(toStaffReportSummaryDTO),
-      pagination: { page: query.page, limit: query.limit, total },
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
     };
   }
 

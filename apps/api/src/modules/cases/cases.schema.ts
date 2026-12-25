@@ -12,6 +12,7 @@ export const staffReportsQuerySchema = paginationQuerySchema.extend({
   categoryCode: reportCategoryCodeSchema.optional(),
   departmentId: uuidSchema.optional(),
   priority: prioritySchema.optional(),
+  search: z.string().trim().min(1).max(120).optional(),
   assignedToMe: z
     .enum(['true', 'false'])
     .optional()
