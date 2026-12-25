@@ -54,3 +54,9 @@ export const citizenReadLimiter = createLimiter(
   15 * 60 * 1000,
   'Too many requests. Please slow down and try again shortly.',
 );
+
+export const trackingLookupLimiter = createLimiter(
+  20,
+  15 * 60 * 1000,
+  'Too many tracking lookup attempts. Please wait 15 minutes and try again.',
+);

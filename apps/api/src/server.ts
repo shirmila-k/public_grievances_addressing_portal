@@ -9,6 +9,8 @@ import { AuthService } from './modules/auth/auth.service.js';
 import { PrismaAuditRepository } from './modules/privacy/audit.repository.js';
 import { PrismaReportsRepository } from './modules/reports/reports.repository.js';
 import { ReportsService } from './modules/reports/reports.service.js';
+import { PrismaTrackingRepository } from './modules/tracking/tracking.repository.js';
+import { TrackingService } from './modules/tracking/tracking.service.js';
 
 if (!env.DATABASE_URL) {
   logger.error(
@@ -23,13 +25,16 @@ const authService = new AuthService(authRepository, defaultEmailService);
 const auditRepository = new PrismaAuditRepository(prisma);
 const privateStorage = new LocalPrivateStorage(env.PRIVATE_STORAGE_DIR);
 const reportsRepository = new PrismaReportsRepository(prisma);
+const trackingRepository = new PrismaTrackingRepository(prisma);
+const trackingService = new TrackingService(reportsRepository, trackingRepository);
 const reportsService = new ReportsService(
   reportsRepository,
   privateStorage,
   auditRepository,
+  trackingService,
 );
 
-const app = createApp({ authService, reportsService });
+const app = createApp({ authService, reportsService, trackingService });
 
 const server = app.listen(env.PORT, () => {
   logger.info(`CivicSignal API listening on http://localhost:${env.PORT}`);

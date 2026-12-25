@@ -15,6 +15,7 @@ export interface NavbarProps {
 const publicNavItems = [
   { label: 'Home', to: ROUTES.home },
   { label: 'Dashboard', to: ROUTES.dashboard },
+  { label: 'Track', to: ROUTES.publicTrack },
   { label: 'Privacy', to: ROUTES.privacy },
 ];
 

@@ -10,6 +10,7 @@ import {
   verifySignedEvidenceToken,
 } from '../../lib/storage.js';
 import type { AuditRepository } from '../privacy/privacy.service.js';
+import type { TrackingService } from '../tracking/tracking.service.js';
 import type {
   CreateReportEvidenceInput,
   ReportsRepository,
@@ -55,15 +56,18 @@ export class ReportsService {
   private readonly repo: ReportsRepository;
   private readonly storage: PrivateStorage;
   private readonly auditRepo?: AuditRepository;
+  private readonly trackingService?: TrackingService;
 
   constructor(
     repo: ReportsRepository,
     storage: PrivateStorage,
     auditRepo?: AuditRepository,
+    trackingService?: TrackingService,
   ) {
     this.repo = repo;
     this.storage = storage;
     this.auditRepo = auditRepo;
+    this.trackingService = trackingService;
   }
 
   async createReport(params: {
@@ -119,6 +123,10 @@ export class ReportsService {
         evidence: storedObjects,
       });
 
+      const issuedToken = this.trackingService
+        ? await this.trackingService.issueTrackingTokenForReport(created.id)
+        : undefined;
+
       return {
         publicReference: created.publicReference,
         status: created.status,
@@ -126,6 +134,7 @@ export class ReportsService {
         evidenceCount: storedObjects.length,
         submittedAt: created.createdAt.toISOString(),
         message: 'Your report has been received by CivicSignal.',
+        ...(issuedToken ? { trackingToken: issuedToken.trackingToken } : {}),
       };
     } catch (error) {
       // Clean up any written private objects if database persistence fails

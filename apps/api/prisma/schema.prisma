@@ -83,11 +83,12 @@ model Report {
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reporter        User             @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reporter        User                 @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
   reporterPrivate ReporterPrivate?
   evidence        Evidence[]
   links           ReportLink[]
   events          CaseEvent[]
+  trackingTokens  TrackingCredential[]
 
   @@index([reporterUserId, createdAt])
   @@index([status, createdAt])
@@ -168,4 +169,20 @@ model AuditLog {
   @@index([resourceType, resourceId, createdAt])
   @@index([action, createdAt])
   @@map("audit_logs")
+}
+
+// High-entropy public tracking credentials (aligned with docs/05_DATABASE_AND_API_DESIGN.md).
+// Only the SHA-256 hash is stored; the raw token is shown once and never persisted.
+model TrackingCredential {
+  id        String    @id @default(uuid()) @db.Uuid
+  reportId  String    @map("report_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("tracking_credentials")
 }

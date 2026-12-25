@@ -7,6 +7,8 @@ export interface CreatedReportSummary {
   evidenceCount: number;
   submittedAt: string;
   message: string;
+  /** High-entropy token shown ONCE upon creation; only its hash is stored. */
+  trackingToken?: string;
 }
 
 export interface CreateReportResponse {

@@ -26,6 +26,10 @@ export function App() {
           <Route element={<MainLayout />}>
             <Route path={ROUTES.home} element={<HomePage />} />
             <Route path={ROUTES.privacy} element={<PrivacyPage />} />
+            <Route
+              path={ROUTES.publicTrack}
+              element={<TrackComplaintPage publicView />}
+            />
             <Route path={ROUTES.resetPassword} element={<ResetPasswordPage />} />
 
             {/* Guest-only routes (redirect signed-in citizens to dashboard) */}

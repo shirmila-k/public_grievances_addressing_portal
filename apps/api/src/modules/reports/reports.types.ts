@@ -55,6 +55,8 @@ export interface CreatedReportDTO {
   evidenceCount: number;
   submittedAt: string;
   message: string;
+  /** High-entropy token returned ONCE on submission (only its SHA-256 hash is persisted). */
+  trackingToken?: string;
 }
 
 export interface EvidenceAccessLinkDTO {

@@ -14,6 +14,7 @@ export const API_BASE_URL =
 export const ROUTES = {
   home: '/',
   privacy: '/privacy',
+  publicTrack: '/track',
   login: '/login',
   register: '/register',
   forgotPassword: '/forgot-password',

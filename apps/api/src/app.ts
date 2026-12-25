@@ -17,17 +17,21 @@ import {
   createReportsRouter,
 } from './modules/reports/reports.routes.js';
 import type { ReportsService } from './modules/reports/reports.service.js';
+import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
+import type { TrackingService } from './modules/tracking/tracking.service.js';
 
 export interface AppDependencies {
   authService: AuthService;
   dashboardService?: CitizenDashboardService;
   reportsService?: ReportsService;
+  trackingService?: TrackingService;
 }
 
 export function createApp({
   authService,
   dashboardService,
   reportsService,
+  trackingService,
 }: AppDependencies): Express {
   const app = express();
 
@@ -71,6 +75,11 @@ export function createApp({
   if (reportsService) {
     app.use('/api/v1/reports', createReportsRouter(authService, reportsService));
     app.use('/api/v1/evidence', createEvidenceAccessRouter(authService, reportsService));
+  }
+
+  // Complaint Tracking (authenticated owner tracking + hashed-token public lookup)
+  if (trackingService) {
+    app.use('/api/v1/tracking', createTrackingRouter(authService, trackingService));
   }
 
   // Error handling
